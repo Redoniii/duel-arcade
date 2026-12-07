@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hex — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .controls{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);margin-bottom:12px}
+  svg{display:block;margin:0 auto;width:min(96vw,900px);height:auto;touch-action:manipulation}
+  .hx{fill:var(--panel);stroke:var(--bg);stroke-width:2.5;cursor:pointer;transition:fill .12s}
+  .hx:hover{fill:var(--panel2)}
+  .hx.p1{fill:var(--p1);cursor:default}.hx.p2{fill:var(--p2);cursor:default}
+  .hx.win{stroke:#fff;stroke-width:3.5}
+  .done .hx{cursor:default}
+  .msg{text-align:center;color:var(--muted);min-height:22px;margin-bottom:8px;font-weight:700}
+  #swap{display:none}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Hex</h1><button class="btn" id="restart">Restart</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="p1">Player 1 · top ↕ bottom · <b id="s1">0</b></span><span class="pill p2" id="p2"><span class="n2">Player 2</span> · left ↔ right · <b id="s2">0</b></span></div>
+  <div class="controls">Board <select id="size"><option>7</option><option selected>9</option><option>11</option></select>
+    <button class="btn" id="swap" title="Take over the first stone (mirrored) instead of placing">Swap</button></div>
+  <div class="msg" id="msg"></div>
+  <svg id="board" role="img" aria-label="Hex board"></svg>
+  <p class="help"><span class="p1t">Player 1</span> connects the red edges (top and bottom). <span class="p2t">Player 2</span> connects the blue edges (left and right).<br>Hex can never end in a draw. To keep it fair, after the first stone Player 2 may <b>Swap</b> and take it over.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const svg=document.getElementById('board'),NS='http://www.w3.org/2000/svg',S=22,HW=Math.sqrt(3)*S;
+const score={1:0,2:0};let N,g,turn,over,moveNo,firstIdx,botT=0;
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const ctr=(r,c)=>[c*HW+r*HW/2,r*1.5*S];
+const NB=[[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0]];
+function reset(){
+  N=+document.getElementById('size').value;g=Array(N*N).fill(0);turn=1;over=false;moveNo=0;firstIdx=-1;
+  document.getElementById('ov').classList.remove('show');svg.classList.remove('done');
+  const pad=S*2.2,[xa]=ctr(0,0),[xb,yb]=ctr(N-1,N-1);
+  svg.setAttribute('viewBox',`${xa-pad} ${-pad} ${xb-xa+pad*2} ${yb+pad*2}`);svg.innerHTML='';
+  const k=1.15,P=(r,c)=>ctr(r,c).join(','),TL=P(-k,-k),TR=P(-k,N-1+k),BR=P(N-1+k,N-1+k),BL=P(N-1+k,-k),M=P((N-1)/2,(N-1)/2);
+  svg.append(el('polygon',{points:`${TL} ${TR} ${M}`,fill:'var(--p1)'}),el('polygon',{points:`${BL} ${BR} ${M}`,fill:'var(--p1)'}),
+             el('polygon',{points:`${TL} ${BL} ${M}`,fill:'var(--p2)'}),el('polygon',{points:`${TR} ${BR} ${M}`,fill:'var(--p2)'}));
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const[x,y]=ctr(r,c),pts=[];for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);pts.push(`${(x+S*Math.cos(a)).toFixed(2)},${(y+S*Math.sin(a)).toFixed(2)}`)}
+    svg.appendChild(el('polygon',{class:'hx',points:pts.join(' '),'data-i':r*N+c}));
+  }
+  ui();
+}
+function ui(){
+  [...svg.querySelectorAll('.hx')].forEach(h=>{const v=g[+h.dataset.i];h.classList.toggle('p1',v===1);h.classList.toggle('p2',v===2)});
+  document.getElementById('s1').textContent=score[1];document.getElementById('s2').textContent=score[2];
+  document.getElementById('p1').classList.toggle('active',!over&&turn===1);document.getElementById('p2').classList.toggle('active',!over&&turn===2);
+  document.getElementById('swap').style.display=!over&&moveNo===1&&!Mode.bot?'inline-block':'none';
+  document.getElementById('msg').textContent=over?'':botTurn()?'Bot is thinking…':moveNo===1?'Player 2: place a stone, or Swap to take over the red stone':`${Mode.name(turn)} to move`;
+  if(botTurn()&&!botT){botT=setTimeout(()=>{botT=0;if(botTurn())botMove()},500)}
+}
+function winPath(p){
+  const start=[];for(let k=0;k<N;k++){const i=p===1?k:k*N;if(g[i]===p)start.push(i)}
+  const prev=new Map(start.map(i=>[i,-1])),q=[...start];
+  while(q.length){const i=q.shift(),r=i/N|0,c=i%N;
+    if(p===1?r===N-1:c===N-1){const path=[];let j=i;while(j!==-1){path.push(j);j=prev.get(j)}return path}
+    for(const[dr,dc]of NB){const rr=r+dr,cc=c+dc,j=rr*N+cc;if(rr>=0&&rr<N&&cc>=0&&cc<N&&g[j]===p&&!prev.has(j)){prev.set(j,i);q.push(j)}}}
+  return null;
+}
+function place(i){
+  if(over||g[i])return;g[i]=turn;if(moveNo===0)firstIdx=i;moveNo++;
+  const path=winPath(turn);
+  if(path){over=true;score[turn]++;svg.classList.add('done');ui();
+    path.forEach(j=>svg.querySelector(`[data-i="${j}"]`).classList.add('win'));
+    document.getElementById('ovT').textContent=`${Mode.name(turn)} wins!`;document.getElementById('ovT').style.color=`var(--p${turn})`;
+    document.getElementById('ovS').textContent=`Connected in ${moveNo} moves.`;setTimeout(()=>document.getElementById('ov').classList.add('show'),900);return}
+  turn=3-turn;ui();
+}
+document.getElementById('swap').onclick=()=>{
+  if(moveNo!==1)return;const r=firstIdx/N|0,c=firstIdx%N;g[firstIdx]=0;g[c*N+r]=2;moveNo=2;turn=1;ui();
+};
+svg.addEventListener('click',e=>{if(botTurn())return;const h=e.target.closest('.hx');if(h)place(+h.dataset.i)});
+document.getElementById('restart').onclick=reset;document.getElementById('again').onclick=reset;document.getElementById('size').onchange=reset;
+function botTurn(){return Mode.bot&&turn===2&&!over}
+function hdist(p,B){const o=3-p,d=new Array(N*N).fill(1e9),dq=[];
+  for(let k=0;k<N;k++){const i=p===1?k:k*N;if(B[i]===o)continue;const w=B[i]===p?0:1;if(w<d[i]){d[i]=w;w?dq.push(i):dq.unshift(i)}}
+  while(dq.length){const i=dq.shift(),r=i/N|0,c=i%N;
+    for(const[dr,dc]of NB){const rr=r+dr,cc=c+dc;if(rr<0||rr>=N||cc<0||cc>=N)continue;const j=rr*N+cc;if(B[j]===o)continue;const nd=d[i]+(B[j]===p?0:1);if(nd<d[j]){d[j]=nd;B[j]===p?dq.unshift(j):dq.push(j)}}}
+  let m=1e9;for(let k=0;k<N;k++){const i=p===1?(N-1)*N+k:k*N+N-1;m=Math.min(m,d[i])}return m}
+function val(B){const my=hdist(2,B);if(my===0)return 1e6;const op=hdist(1,B);if(op===0)return -1e6;return op-my*1.05}
+function botMove(){
+  const hard=Mode.level==='hard',empty=[];g.forEach((v,i)=>{if(!v)empty.push(i)});if(!empty.length)return;
+  if(!hard&&Math.random()<.3)return place(empty[Math.random()*empty.length|0]);
+  const B=g.slice(),scored=empty.map(i=>{B[i]=2;const r=i/N|0,c=i%N;const v=val(B)-Math.hypot(r-(N-1)/2,c-(N-1)/2)*.04+Math.random()*.02;B[i]=0;return[v,i]}).sort((a,b)=>b[0]-a[0]);
+  let pick=scored[0][1];
+  if(hard&&scored[0][0]<1e6){let best=-Infinity;
+    for(const[,i]of scored.slice(0,8)){B[i]=2;let worst=Infinity;
+      for(const j of empty){if(j===i||B[j])continue;B[j]=1;worst=Math.min(worst,val(B));B[j]=0;if(worst<=best)break}
+      B[i]=0;if(worst>best){best=worst;pick=i}}}
+  place(pick);
+}
+reset();Mode.init({onStart:reset});
+}
+</script>
+</body>
+</html>

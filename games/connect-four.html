@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Four — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .area{width:min(94vw,560px);margin:0 auto}
+  .ghosts,.board{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding:0 12px}
+  .ghosts{margin-bottom:6px;height:calc((min(94vw,560px) - 72px)/7)}
+  .ghost{border-radius:50%;background:var(--turn);opacity:0;transition:opacity .12s}
+  .ghost.on{opacity:.5}
+  .board{padding:12px;background:#1d2350;border-radius:18px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
+  .slot{position:relative;aspect-ratio:1;border-radius:50%;background:var(--bg);cursor:pointer;box-shadow:inset 0 3px 6px rgba(0,0,0,.5)}
+  .disc{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 -5px 0 rgba(0,0,0,.22),inset 0 4px 0 rgba(255,255,255,.18)}
+  .disc.p1{background:var(--p1)}.disc.p2{background:var(--p2)}
+  .disc.drop{animation:drop var(--t) cubic-bezier(.5,0,1,1)}
+  @keyframes drop{from{transform:translateY(calc(var(--d) * -116%))}to{transform:none}}
+  .disc.win{animation:pulse .8s ease-in-out infinite alternate;outline:4px solid #fff;outline-offset:-4px}
+  @keyframes pulse{to{transform:scale(.86)}}
+  .over .slot{cursor:default}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Connect Four</h1><button class="btn" id="restart">Restart</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="p1">Player 1 · <b id="s1">0</b></span><span class="pill p2" id="p2"><span class="n2">Player 2</span> · <b id="s2">0</b></span></div>
+  <div class="area"><div class="ghosts" id="ghosts"></div><div class="board" id="board"></div></div>
+  <p class="help">Drop discs into columns. Four in a row — across, down or diagonal — wins.<br>Keys: <kbd>1</kbd>–<kbd>7</kbd> drop in that column.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const R=6,C=7,board=document.getElementById('board'),ghosts=document.getElementById('ghosts');
+const score={1:0,2:0};let g,turn,over,busy,starter=1,hover=-1,botT=0;
+for(let c=0;c<C;c++){const d=document.createElement('div');d.className='ghost';ghosts.appendChild(d)}
+for(let i=0;i<R*C;i++){const s=document.createElement('div');s.className='slot';s.dataset.c=i%C;board.appendChild(s)}
+const slot=(r,c)=>board.children[r*C+c];
+function reset(){
+  g=Array.from({length:R},()=>Array(C).fill(0));over=false;busy=false;starter=starter===1?2:1;turn=starter;
+  board.querySelectorAll('.disc').forEach(d=>d.remove());board.classList.remove('over');
+  document.getElementById('ov').classList.remove('show');ui();
+}
+function ui(){
+  document.body.style.setProperty('--turn',`var(--p${turn})`);
+  [...ghosts.children].forEach((d,c)=>d.classList.toggle('on',!over&&c===hover&&g[0][c]===0));
+  document.getElementById('s1').textContent=score[1];document.getElementById('s2').textContent=score[2];
+  document.getElementById('p1').classList.toggle('active',!over&&turn===1);document.getElementById('p2').classList.toggle('active',!over&&turn===2);
+  if(botTurn()&&!botT){botT=setTimeout(()=>{botT=0;if(botTurn())botMove()},450)}
+}
+function drop(c){
+  if(over||busy||g[0][c])return;
+  let r=R-1;while(g[r][c])r--;
+  g[r][c]=turn;const d=document.createElement('div');d.className=`disc p${turn} drop`;
+  d.style.setProperty('--d',r+1);d.style.setProperty('--t',(0.16+r*0.05)+'s');slot(r,c).appendChild(d);
+  busy=true;setTimeout(()=>{busy=false;d.classList.remove('drop');after(r,c)},(160+r*50));
+}
+function after(r,c){
+  const p=g[r][c];
+  for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){
+    const line=[[r,c]];
+    for(const s of[1,-1]){let rr=r+dr*s,cc=c+dc*s;while(rr>=0&&rr<R&&cc>=0&&cc<C&&g[rr][cc]===p){line.push([rr,cc]);rr+=dr*s;cc+=dc*s}}
+    if(line.length>=4){over=true;score[p]++;line.forEach(([a,b])=>slot(a,b).firstChild.classList.add('win'));board.classList.add('over');ui();
+      return end(`${Mode.name(p)} wins!`,'Four in a row.',p)}
+  }
+  if(g[0].every(Boolean)){over=true;board.classList.add('over');ui();return end('Draw','The board is full.',0)}
+  turn=turn===1?2:1;ui();
+}
+function end(t,s,p){
+  document.getElementById('ovT').textContent=t;document.getElementById('ovT').style.color=p?`var(--p${p})`:'var(--ink)';
+  document.getElementById('ovS').textContent=s;setTimeout(()=>document.getElementById('ov').classList.add('show'),1100);
+}
+board.addEventListener('click',e=>{if(botTurn())return;const s=e.target.closest('.slot');if(s)drop(+s.dataset.c)});
+board.addEventListener('mousemove',e=>{const s=e.target.closest('.slot');const h=s?+s.dataset.c:-1;if(h!==hover){hover=h;ui()}});
+board.addEventListener('mouseleave',()=>{hover=-1;ui()});
+addEventListener('keydown',e=>{if(botTurn())return;const n=+e.key;if(n>=1&&n<=7)drop(n-1)});
+document.getElementById('restart').onclick=reset;document.getElementById('again').onclick=reset;
+function botTurn(){return Mode.bot&&turn===2&&!over&&!busy}
+const ORDER=[3,2,4,1,5,0,6];
+function sdrop(B,c,p){let r=R-1;while(B[r][c])r--;B[r][c]=p;return r}
+function four(B,r,c){const p=B[r][c];for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){let n=1;for(const s of[1,-1]){let rr=r+dr*s,cc=c+dc*s;while(rr>=0&&rr<R&&cc>=0&&cc<C&&B[rr][cc]===p){n++;rr+=dr*s;cc+=dc*s}}if(n>=4)return true}return false}
+function evalB(B,p){const o=3-p;let s=0;
+  for(let r=0;r<R;r++){if(B[r][3]===p)s+=3;else if(B[r][3]===o)s-=3}
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++)for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){const r3=r+dr*3,c3=c+dc*3;if(r3<0||r3>=R||c3<0||c3>=C)continue;
+    let mp=0,mo=0;for(let k=0;k<4;k++){const v=B[r+dr*k][c+dc*k];if(v===p)mp++;else if(v===o)mo++}
+    if(mo===0){if(mp===3)s+=5;else if(mp===2)s+=2}else if(mp===0){if(mo===3)s-=4;else if(mo===2)s-=1}}
+  return s}
+function nega(B,d,a,b,p,lr,lc){
+  if(four(B,lr,lc))return -100000-d;
+  const cols=ORDER.filter(c=>!B[0][c]);if(!cols.length)return 0;if(d===0)return evalB(B,p);
+  let best=-Infinity;for(const c of cols){const r=sdrop(B,c,p);const v=-nega(B,d-1,-b,-a,3-p,r,c);B[r][c]=0;if(v>best)best=v;if(v>a)a=v;if(a>=b)break}return best}
+function botMove(){
+  const B=g.map(r=>r.slice()),hard=Mode.level==='hard',cols=ORDER.filter(c=>!B[0][c]);if(!cols.length)return;
+  if(!hard&&Math.random()<.3)return drop(cols[Math.random()*cols.length|0]);
+  let best=-Infinity,pick=cols[0];
+  for(const c of cols){const r=sdrop(B,c,2);const v=-nega(B,hard?6:2,-Infinity,Infinity,1,r,c)+Math.random()*.5;B[r][c]=0;if(v>best){best=v;pick=c}}
+  drop(pick);
+}
+reset();Mode.init({onStart:reset});
+}
+</script>
+</body>
+</html>

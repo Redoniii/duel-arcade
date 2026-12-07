@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Air Hockey — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  canvas{display:block;width:min(96vw,1000px,calc((100vh - 210px)*1.786));aspect-ratio:1000/560;margin:0 auto;touch-action:none;border-radius:22px;cursor:grab}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Air Hockey</h1><button class="btn" id="restart">New game</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1">Player 1 · <b id="s1">0</b></span><span style="color:var(--muted)">first to 7</span><span class="pill p2"><span class="n2">Player 2</span> · <b id="s2">0</b></span></div>
+  <canvas id="c"></canvas>
+  <p class="help">Touch or drag your paddle on your own half — multi-touch works, so play on a tablet face to face.<br>Keyboard: <span class="p1t">Player 1</span> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp;·&nbsp; <span class="p2t">Player 2</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+const W=1000,H=560,PR=38,BR=22,GOAL=190,MAXV=19,PMAX=15,TARGET=7,STEP=1/120;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const COL=['#ff5d73','#3ad1ff'];
+let pads,puck,score,pause=0,flash='',over=false,keys={};
+
+function resize(){const dpr=devicePixelRatio||1,w=cv.getBoundingClientRect().width;cv.width=Math.round(w*dpr);cv.height=Math.round(w*H/W*dpr)}
+addEventListener('resize',resize);
+
+function newGame(){
+  score=[0,0];over=false;updScore();document.getElementById('ov').classList.remove('show');
+  pads=[mkPad(130,0),mkPad(W-130,1)];serve(Math.random()<.5?0:1);
+}
+function mkPad(x,i){return{x,y:H/2,px:x,py:H/2,tx:x,ty:H/2,ptr:null,i}}
+function serve(to){puck={x:to===0?W*0.3:W*0.7,y:H/2,vx:0,vy:0};pads.forEach(p=>{p.x=p.tx=p.px=p.i?W-130:130;p.y=p.ty=p.py=H/2})}
+function updScore(){document.getElementById('s1').textContent=score[0];document.getElementById('s2').textContent=score[1]}
+
+function clampPad(p){
+  const minX=p.i?W/2+PR:PR,maxX=p.i?W-PR:W/2-PR;
+  p.tx=Math.min(maxX,Math.max(minX,p.tx));p.ty=Math.min(H-PR,Math.max(PR,p.ty));
+}
+function physics(){
+  // keyboard control
+  const kb=[['w','a','s','d'],['ArrowUp','ArrowLeft','ArrowDown','ArrowRight']];
+  pads.forEach((p,i)=>{
+    if(Mode.bot&&i===1)botAI(p);else{
+    let dx=0,dy=0;for(const[u,l,d,r]of Mode.bot?kb:[kb[i]]){dx+=(keys[r]?1:0)-(keys[l]?1:0);dy+=(keys[d]?1:0)-(keys[u]?1:0)}dx=Math.sign(dx);dy=Math.sign(dy);
+    if(p.ptr===null&&(dx||dy)){p.tx=p.x+dx*9;p.ty=p.y+dy*9}}
+    clampPad(p);
+    p.px=p.x;p.py=p.y;
+    let mx=p.tx-p.x,my=p.ty-p.y;const m=Math.hypot(mx,my);
+    const lim=Mode.bot&&i===1?(Mode.level==='hard'?11:6.5):PMAX;if(m>lim){mx*=lim/m;my*=lim/m}
+    p.x+=mx;p.y+=my;
+  });
+  if(pause>0)return;
+  puck.x+=puck.vx;puck.y+=puck.vy;puck.vx*=.9975;puck.vy*=.9975;
+  // walls
+  if(puck.y<BR){puck.y=BR;puck.vy=Math.abs(puck.vy)*.92}
+  if(puck.y>H-BR){puck.y=H-BR;puck.vy=-Math.abs(puck.vy)*.92}
+  const inMouth=Math.abs(puck.y-H/2)<GOAL/2-BR*.3;
+  if(!inMouth){
+    if(puck.x<BR){puck.x=BR;puck.vx=Math.abs(puck.vx)*.92}
+    if(puck.x>W-BR){puck.x=W-BR;puck.vx=-Math.abs(puck.vx)*.92}
+  }else if(puck.x<-BR){goal(1);return}else if(puck.x>W+BR){goal(0);return}
+  // paddles
+  for(const p of pads){
+    const dx=puck.x-p.x,dy=puck.y-p.y,dist=Math.hypot(dx,dy),min=PR+BR;
+    if(dist<min&&dist>0){
+      const nx=dx/dist,ny=dy/dist;puck.x=p.x+nx*min;puck.y=p.y+ny*min;
+      const pvx=p.x-p.px,pvy=p.y-p.py,rvx=puck.vx-pvx,rvy=puck.vy-pvy,vn=rvx*nx+rvy*ny;
+      if(vn<0){puck.vx-=1.85*vn*nx;puck.vy-=1.85*vn*ny}
+    }
+  }
+  const sp=Math.hypot(puck.vx,puck.vy);if(sp>MAXV){puck.vx*=MAXV/sp;puck.vy*=MAXV/sp}
+}
+function goal(scorer){
+  score[scorer]++;updScore();flash=scorer;pause=1.1;
+  if(score[scorer]>=TARGET){over=true;
+    document.getElementById('ovT').textContent=`${Mode.name(scorer+1)} wins!`;document.getElementById('ovT').style.color=COL[scorer];
+    document.getElementById('ovS').textContent=`${score[0]} – ${score[1]}`;
+    setTimeout(()=>document.getElementById('ov').classList.add('show'),700);
+  }
+  puck.vx=puck.vy=0;puck.x=-999; // hide until serve
+  setTimeout(()=>{if(!over)serve(scorer===0?1:0)},700);
+}
+function draw(){
+  const s=cv.width/W;ctx.setTransform(s,0,0,s,0,0);
+  ctx.clearRect(0,0,W,H);
+  // table
+  ctx.fillStyle='#10132a';rr(0,0,W,H,22);ctx.fill();
+  ctx.lineWidth=4;ctx.strokeStyle='#2a2f4a';
+  ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();
+  ctx.beginPath();ctx.arc(W/2,H/2,80,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(0,H/2,GOAL/2+30,-Math.PI/2,Math.PI/2);ctx.strokeStyle='rgba(255,93,115,.35)';ctx.stroke();
+  ctx.beginPath();ctx.arc(W,H/2,GOAL/2+30,Math.PI/2,Math.PI*1.5);ctx.strokeStyle='rgba(58,209,255,.35)';ctx.stroke();
+  // goal mouths
+  ctx.fillStyle=COL[0];ctx.fillRect(0,H/2-GOAL/2,8,GOAL);ctx.fillStyle=COL[1];ctx.fillRect(W-8,H/2-GOAL/2,8,GOAL);
+  // flash
+  if(pause>0&&flash!==''){ctx.fillStyle=COL[flash];ctx.globalAlpha=Math.min(.25,pause*.25);rr(0,0,W,H,22);ctx.fill();ctx.globalAlpha=1;
+    ctx.font='900 90px ui-rounded,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=COL[flash];ctx.fillText('GOAL!',W/2,H/2)}
+  // puck
+  if(puck.x>-500){ctx.shadowColor='#fff';ctx.shadowBlur=18;ctx.fillStyle='#eef0ff';circ(puck.x,puck.y,BR);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#c5c9e8';circ(puck.x,puck.y,BR*.55);ctx.fill()}
+  // paddles
+  pads.forEach((p,i)=>{ctx.shadowColor=COL[i];ctx.shadowBlur=24;ctx.fillStyle=COL[i];circ(p.x,p.y,PR);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(0,0,0,.25)';circ(p.x,p.y,PR*.62);ctx.fill();ctx.fillStyle=COL[i];circ(p.x,p.y,PR*.42);ctx.fill()});
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function circ(x,y,r){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2)}
+
+let acc=0,lastT=performance.now();
+function loop(t){
+  acc+=Math.min(.1,(t-lastT)/1000);lastT=t;
+  while(acc>=STEP){physics();if(pause>0)pause-=STEP;acc-=STEP}
+  draw();requestAnimationFrame(loop);
+}
+// pointer / multi-touch
+function toTable(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}}
+cv.addEventListener('pointerdown',e=>{const pt=toTable(e),p=pads[Mode.bot||pt.x<W/2?0:1];if(p.ptr!==null)return;p.ptr=e.pointerId;cv.setPointerCapture(e.pointerId);p.tx=pt.x;p.ty=pt.y;e.preventDefault()});
+cv.addEventListener('pointermove',e=>{const p=pads.find(p=>p.ptr===e.pointerId);if(!p)return;const pt=toTable(e);p.tx=pt.x;p.ty=pt.y});
+const release=e=>{pads.forEach(p=>{if(p.ptr===e.pointerId)p.ptr=null})};
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);
+addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;if(k.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false});
+addEventListener('blur',()=>keys={});
+document.getElementById('restart').onclick=newGame;document.getElementById('again').onclick=newGame;
+function botAI(p){
+  if(pause>0||puck.x<-500){p.tx=W-110;p.ty=H/2;return}
+  if(puck.x>W/2-30){
+    if(puck.x<p.x-PR*.4){let dx=-40-puck.x,dy=H/2-puck.y;const m=Math.hypot(dx,dy);dx/=m;dy/=m;
+      const near=Math.hypot(puck.x-p.x,puck.y-p.y)<PR+BR+45,o=near?-25:PR+BR+4;p.tx=puck.x-dx*o;p.ty=puck.y-dy*o}
+    else{p.tx=Math.min(W-PR,puck.x+PR+BR+30);p.ty=puck.y+(puck.y<p.y?PR+BR+12:-(PR+BR+12))}
+  }else{p.tx=W-100;p.ty=H/2+(puck.y-H/2)*.5}
+}
+newGame();resize();requestAnimationFrame(loop);Mode.init({onStart:newGame});
+</script>
+</body>
+</html>

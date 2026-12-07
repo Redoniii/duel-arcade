@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duel Arcade — 2-player games</title>
+<meta name="description" content="Twelve 2-player games for one screen: strategy classics and fast action duels.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='35' cy='50' r='26' fill='%23ff5d73'/><circle cx='65' cy='50' r='26' fill='%233ad1ff' fill-opacity='.85'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  header{text-align:center;padding:56px 20px 18px}
+  header h1{font-size:clamp(38px,7vw,68px);letter-spacing:-.02em;line-height:1}
+  header h1 span:first-child{color:var(--p1)} header h1 span:last-child{color:var(--p2)}
+  header p{color:var(--muted);font-size:18px;margin:14px 0 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;max-width:1040px;margin:30px auto;padding:0 20px 40px}
+  .card{display:flex;flex-direction:column;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:transform .2s,border-color .2s}
+  .card:hover{transform:translateY(-4px);border-color:#4a5180}
+  .art{height:140px;display:grid;place-items:center;background:var(--panel2)}
+  .body{padding:16px 18px 20px}
+  .body h2{margin:0 0 6px;font-size:20px}
+  .body p{margin:0 0 12px;color:var(--muted);line-height:1.5;font-size:15px}
+  .tag{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--muted);margin-right:6px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:0 0 40px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Duel</span> <span>Arcade</span></h1>
+  <p>Twelve games for two people and one screen — grab a friend, or take on the bot.</p>
+</header>
+<main class="grid">
+  <a class="card" href="games/ultimate-tictactoe.html">
+    <div class="art"><svg width="110" height="110" viewBox="0 0 110 110" fill="none" stroke-linecap="round">
+      <g stroke="#2a2f4a" stroke-width="4"><path d="M37 5v100M73 5v100M5 37h100M5 73h100"/></g>
+      <path d="M12 12l18 18M30 12L12 30" stroke="#ff5d73" stroke-width="5"/><circle cx="55" cy="55" r="10" stroke="#3ad1ff" stroke-width="5"/>
+      <path d="M80 80l18 18M98 80L80 98" stroke="#ff5d73" stroke-width="5"/><circle cx="89" cy="21" r="10" stroke="#3ad1ff" stroke-width="5"/></svg></div>
+    <div class="body"><h2>Ultimate Tic-Tac-Toe</h2><p>Nine boards in one. Where you play decides where your opponent must play next.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse</span></div>
+  </a>
+  <a class="card" href="games/dots-and-boxes.html">
+    <div class="art"><svg width="110" height="110" viewBox="0 0 110 110">
+      <rect x="15" y="15" width="40" height="40" fill="#ff5d73" fill-opacity=".3"/><rect x="55" y="55" width="40" height="40" fill="#3ad1ff" fill-opacity=".3"/>
+      <g stroke-width="5" stroke-linecap="round"><path d="M15 15h40v40H15z" stroke="#ff5d73" fill="none"/><path d="M55 55h40v40H55z" stroke="#3ad1ff" fill="none"/><path d="M55 15h40" stroke="#3ad1ff"/></g>
+      <g fill="#eef0ff"><circle cx="15" cy="15" r="5"/><circle cx="55" cy="15" r="5"/><circle cx="95" cy="15" r="5"/><circle cx="15" cy="55" r="5"/><circle cx="55" cy="55" r="5"/><circle cx="95" cy="55" r="5"/><circle cx="15" cy="95" r="5"/><circle cx="55" cy="95" r="5"/><circle cx="95" cy="95" r="5"/></g></svg></div>
+    <div class="body"><h2>Dots &amp; Boxes</h2><p>Draw lines, close boxes, steal chains. Complete a box and you go again.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse</span></div>
+  </a>
+  <a class="card" href="games/light-cycles.html">
+    <div class="art"><svg width="140" height="100" viewBox="0 0 140 100" fill="none" stroke-width="5" stroke-linejoin="round">
+      <path d="M10 80h40V30h30v20h30" stroke="#ff5d73"/><path d="M130 15H95v55H60v15" stroke="#3ad1ff"/>
+      <rect x="106" y="46" width="8" height="8" fill="#ffb3bd" stroke="none"/><rect x="56" y="82" width="8" height="8" fill="#b6ecff" stroke="none"/></svg></div>
+    <div class="body"><h2>Light Cycles</h2><p>Fast-paced trail battle. Box your rival in before they box you. First to 3 rounds.</p>
+      <span class="tag">Action</span><span class="tag">Keyboard / touch pads</span></div>
+  </a>
+  <a class="card" href="games/air-hockey.html">
+    <div class="art"><svg width="150" height="100" viewBox="0 0 150 100">
+      <rect x="4" y="4" width="142" height="92" rx="14" fill="none" stroke="#2a2f4a" stroke-width="4"/><path d="M75 4v92" stroke="#2a2f4a" stroke-width="3"/>
+      <circle cx="38" cy="50" r="15" fill="#ff5d73"/><circle cx="112" cy="38" r="15" fill="#3ad1ff"/><circle cx="72" cy="62" r="8" fill="#eef0ff"/></svg></div>
+    <div class="body"><h2>Air Hockey</h2><p>Real physics, multi-touch. Best on a tablet or laptop with two people. First to 7.</p>
+      <span class="tag">Action</span><span class="tag">Multi-touch / keyboard</span></div>
+  </a>
+  <a class="card" href="games/connect-four.html">
+    <div class="art"><svg width="130" height="104" viewBox="0 0 130 104"><rect x="2" y="2" width="126" height="100" rx="12" fill="#1d2350"/>
+      <g fill="#0d0e19"><circle cx="25" cy="22" r="11"/><circle cx="52" cy="22" r="11"/><circle cx="79" cy="22" r="11"/><circle cx="106" cy="22" r="11"/><circle cx="25" cy="52" r="11"/><circle cx="106" cy="52" r="11"/><circle cx="52" cy="52" r="11"/></g>
+      <g fill="#ff5d73"><circle cx="25" cy="82" r="11"/><circle cx="52" cy="82" r="11"/><circle cx="79" cy="52" r="11"/></g><g fill="#3ad1ff"><circle cx="79" cy="82" r="11"/><circle cx="106" cy="82" r="11"/></g></svg></div>
+    <div class="body"><h2>Connect Four</h2><p>Drop discs, stack them, and line up four before your rival does.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse / 1–7</span></div>
+  </a>
+  <a class="card" href="games/reversi.html">
+    <div class="art"><svg width="110" height="110" viewBox="0 0 110 110"><rect x="3" y="3" width="104" height="104" rx="10" fill="#11604a"/>
+      <g stroke="#0b3b2e" stroke-width="3"><path d="M29 3v104M55 3v104M81 3v104M3 29h104M3 55h104M3 81h104"/></g>
+      <g fill="#ff5d73"><circle cx="42" cy="42" r="10"/><circle cx="68" cy="68" r="10"/><circle cx="68" cy="42" r="10"/></g><g fill="#3ad1ff"><circle cx="42" cy="68" r="10"/><circle cx="16" cy="16" r="10"/></g></svg></div>
+    <div class="body"><h2>Reversi</h2><p>Trap a line of your opponent's discs and flip them all. The lead can swing in a single move.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse</span></div>
+  </a>
+  <a class="card" href="games/hex.html">
+    <div class="art"><svg width="140" height="104" viewBox="0 0 140 104"><g stroke="#0d0e19" stroke-width="3">
+      <path d="M30 20l13-8 13 8v15l-13 8-13-8z" fill="#ff5d73"/><path d="M56 20l13-8 13 8v15l-13 8-13-8z" fill="#3ad1ff"/><path d="M82 20l13-8 13 8v15l-13 8-13-8z" fill="#171a2c"/>
+      <path d="M43 43l13-8 13 8v15l-13 8-13-8z" fill="#ff5d73"/><path d="M69 43l13-8 13 8v15l-13 8-13-8z" fill="#3ad1ff"/><path d="M95 43l13-8 13 8v15l-13 8-13-8z" fill="#3ad1ff"/>
+      <path d="M56 66l13-8 13 8v15l-13 8-13-8z" fill="#ff5d73"/><path d="M82 66l13-8 13 8v15l-13 8-13-8z" fill="#171a2c"/><path d="M108 66l13-8 13 8v15l-13 8-13-8z" fill="#171a2c"/></g></svg></div>
+    <div class="body"><h2>Hex</h2><p>Connect your two edges of a diamond board. Simple rules, deep play — and never a draw.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse</span></div>
+  </a>
+  <a class="card" href="games/tank-duel.html">
+    <div class="art"><svg width="150" height="100" viewBox="0 0 150 100"><rect x="4" y="4" width="142" height="92" rx="10" fill="none" stroke="#3a4170" stroke-width="4"/>
+      <rect x="70" y="20" width="8" height="60" rx="2" fill="#3a4170"/>
+      <g transform="translate(36 62) rotate(-25)"><rect x="-14" y="-12" width="28" height="6" fill="#a8364a"/><rect x="-14" y="6" width="28" height="6" fill="#a8364a"/><rect x="-12" y="-8" width="24" height="16" rx="4" fill="#ff5d73"/><rect x="2" y="-2" width="16" height="4" fill="#eef0ff"/></g>
+      <g transform="translate(116 36) rotate(160)"><rect x="-14" y="-12" width="28" height="6" fill="#1f86a8"/><rect x="-14" y="6" width="28" height="6" fill="#1f86a8"/><rect x="-12" y="-8" width="24" height="16" rx="4" fill="#3ad1ff"/><rect x="2" y="-2" width="16" height="4" fill="#eef0ff"/></g>
+      <path d="M56 46l12-6M80 34l14 8" stroke="#ff5d73" stroke-width="2" stroke-dasharray="3 4"/><circle cx="94" cy="42" r="3.5" fill="#ff5d73"/></svg></div>
+    <div class="body"><h2>Tank Duel</h2><p>Drive, aim and bank ricochet shots around a maze. Careful — your own shells bounce back.</p>
+      <span class="tag">Action</span><span class="tag">Keyboard</span></div>
+  </a>
+  <a class="card" href="games/quick-draw.html">
+    <div class="art"><svg width="150" height="100" viewBox="0 0 150 100"><rect x="4" y="10" width="71" height="80" rx="10" fill="#2a1020"/><rect x="75" y="10" width="71" height="80" rx="10" fill="#0c2230"/>
+      <text x="75" y="60" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="30" fill="#eef0ff">DRAW!</text></svg></div>
+    <div class="body"><h2>Quick Draw</h2><p>Pure reflexes. Wait for the signal, ignore the fake-outs, hit your key first.</p>
+      <span class="tag">Reflex</span><span class="tag">Keyboard / touch</span></div>
+  </a>
+  <a class="card" href="games/mancala.html">
+    <div class="art"><svg width="150" height="80" viewBox="0 0 150 80"><rect x="2" y="2" width="146" height="76" rx="30" fill="#4b301c"/>
+      <rect x="10" y="12" width="20" height="56" rx="10" fill="#2a180c" stroke="#3ad1ff" stroke-width="2"/><rect x="120" y="12" width="20" height="56" rx="10" fill="#2a180c" stroke="#ff5d73" stroke-width="2"/>
+      <g fill="#2a180c"><circle cx="46" cy="26" r="10"/><circle cx="75" cy="26" r="10"/><circle cx="104" cy="26" r="10"/><circle cx="46" cy="54" r="10"/><circle cx="75" cy="54" r="10"/><circle cx="104" cy="54" r="10"/></g>
+      <g><circle cx="43" cy="52" r="3.5" fill="#f5c542"/><circle cx="49" cy="56" r="3.5" fill="#7be08a"/><circle cx="73" cy="24" r="3.5" fill="#c99bff"/><circle cx="78" cy="28" r="3.5" fill="#f08a5d"/><circle cx="104" cy="54" r="3.5" fill="#5ad1c8"/><circle cx="130" cy="40" r="3.5" fill="#f5c542"/><circle cx="128" cy="48" r="3.5" fill="#7be08a"/></g></svg></div>
+    <div class="body"><h2>Mancala</h2><p>The ancient sowing game. Chain extra turns, set up captures, starve your opponent's side.</p>
+      <span class="tag">Strategy</span><span class="tag">Touch / mouse</span></div>
+  </a>
+  <a class="card" href="games/battleship.html">
+    <div class="art"><svg width="120" height="110" viewBox="0 0 120 110"><rect x="5" y="5" width="110" height="100" rx="10" fill="#0a2440"/>
+      <g fill="#0f3157"><rect x="14" y="14" width="18" height="18" rx="3"/><rect x="36" y="14" width="18" height="18" rx="3"/><rect x="58" y="14" width="18" height="18" rx="3"/><rect x="80" y="14" width="18" height="18" rx="3"/><rect x="14" y="36" width="18" height="18" rx="3"/><rect x="80" y="36" width="18" height="18" rx="3"/><rect x="14" y="58" width="18" height="18" rx="3"/><rect x="36" y="58" width="18" height="18" rx="3"/><rect x="58" y="58" width="18" height="18" rx="3"/><rect x="80" y="58" width="18" height="18" rx="3"/><rect x="14" y="80" width="18" height="18" rx="3"/><rect x="36" y="80" width="18" height="18" rx="3"/><rect x="58" y="80" width="18" height="18" rx="3"/><rect x="80" y="80" width="18" height="18" rx="3"/></g>
+      <rect x="36" y="36" width="18" height="18" rx="3" fill="#e8743b"/><rect x="58" y="36" width="18" height="18" rx="3" fill="#e8743b"/><circle cx="89" cy="67" r="4" fill="#7fa6d1"/><circle cx="23" cy="23" r="4" fill="#7fa6d1"/></svg></div>
+    <div class="body"><h2>Battleship</h2><p>Hidden fleets, pass-and-play. Hunt down five ships — every hit earns another shot.</p>
+      <span class="tag">Strategy</span><span class="tag">Pass-and-play</span></div>
+  </a>
+  <a class="card" href="games/sumo-ring.html">
+    <div class="art"><svg width="120" height="110" viewBox="0 0 120 110"><circle cx="60" cy="55" r="48" fill="#d9c29a" stroke="#8a6a3a" stroke-width="5"/>
+      <circle cx="42" cy="58" r="16" fill="#ff5d73"/><circle cx="42" cy="58" r="10" fill="none" stroke="#a8364a" stroke-width="4"/><circle cx="76" cy="50" r="16" fill="#3ad1ff"/><circle cx="76" cy="50" r="10" fill="none" stroke="#1f86a8" stroke-width="4"/></svg></div>
+    <div class="body"><h2>Sumo Ring</h2><p>Physics brawl in a shrinking ring. Charge, dodge, and shove your rival out. First to 5.</p>
+      <span class="tag">Action</span><span class="tag">Keyboard / touch</span></div>
+  </a>
+</main>
+<footer>All games run locally in the browser — no accounts, no server.</footer>
+</body>
+</html>

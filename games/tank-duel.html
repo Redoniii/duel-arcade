@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tank Duel — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  canvas{display:block;width:min(96vw,1000px,calc((100vh - 220px)*1.667));aspect-ratio:5/3;margin:0 auto;border-radius:16px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Tank Duel</h1><button class="btn" id="restart">New match</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1">Player 1 · <b id="s1">0</b></span><span style="color:var(--muted)">first to 5</span><span class="pill p2"><span class="n2">Player 2</span> · <b id="s2">0</b></span></div>
+  <canvas id="c" tabindex="0"></canvas>
+  <p class="help"><span class="p1t">Player 1</span>: <kbd>W</kbd><kbd>S</kbd> drive, <kbd>A</kbd><kbd>D</kbd> turn, <kbd>Space</kbd> fire &nbsp;·&nbsp; <span class="p2t">Player 2</span>: <kbd>↑</kbd><kbd>↓</kbd> drive, <kbd>←</kbd><kbd>→</kbd> turn, <kbd>Enter</kbd> fire<br>Shells ricochet off walls — and they can hit you too. Max 5 shells each in flight. New maze every round.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const W=1000,H=600,TR=16,BR=4,BSPD=4.6,LIFE=480,MAXB=5,SPD=2.3,ROT=.06,STEP=1/60;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),COL=['#ff5d73','#3ad1ff'],DARK=['#a8364a','#1f86a8'];
+const MAZES=[
+  [[250,120,14,200],[736,280,14,200],[420,293,160,14],[493,60,14,130],[493,410,14,130],[120,450,140,14],[740,136,140,14]],
+  [[150,180,200,14],[650,406,200,14],[493,200,14,200],[300,380,14,150],[686,70,14,150],[380,90,14,90],[606,420,14,90]],
+  [[300,150,14,130],[240,208,134,14],[686,320,14,130],[626,378,134,14],[420,80,160,14],[420,506,160,14],[493,250,14,100]],
+  [[180,0,14,170],[180,430,14,170],[806,0,14,170],[806,430,14,170],[330,150,340,14],[330,436,340,14],[440,293,120,14]]
+];
+let walls,tanks,shells,score,state,endTimer,keys={},mazeIdx=-1,over=false,banner='',bannerCol='#fff',spark=[];
+
+function resize(){const dpr=devicePixelRatio||1,w=cv.getBoundingClientRect().width;cv.width=Math.round(w*dpr);cv.height=Math.round(w*.6*dpr)}
+addEventListener('resize',resize);
+function newMatch(){score=[0,0];over=false;upd();document.getElementById('ov').classList.remove('show');newRound()}
+function newRound(){
+  mazeIdx=(mazeIdx+1+Math.floor(Math.random()*(MAZES.length-1)))%MAZES.length;walls=MAZES[mazeIdx];
+  tanks=[{x:60,y:H/2,a:0,alive:true},{x:W-60,y:H/2,a:Math.PI,alive:true}];shells=[];spark=[];state='play';endTimer=0;banner='';
+}
+function upd(){document.getElementById('s1').textContent=score[0];document.getElementById('s2').textContent=score[1]}
+function circHitsWalls(x,y,r){
+  if(x<r||y<r||x>W-r||y>H-r)return true;
+  for(const[wx,wy,ww,wh]of walls){const cx=Math.max(wx,Math.min(x,wx+ww)),cy=Math.max(wy,Math.min(y,wy+wh));if((x-cx)**2+(y-cy)**2<r*r)return true}
+  return false;
+}
+function fire(i){
+  const t=tanks[i];if(state!=='play'||!t.alive||shells.filter(s=>s.o===i).length>=MAXB)return;
+  const x=t.x+Math.cos(t.a)*(TR+8),y=t.y+Math.sin(t.a)*(TR+8);if(circHitsWalls(x,y,BR))return;
+  shells.push({x,y,vx:Math.cos(t.a)*BSPD,vy:Math.sin(t.a)*BSPD,o:i,age:0});
+}
+const CTRL=[{f:'w',b:'s',l:'a',r:'d'},{f:'ArrowUp',b:'ArrowDown',l:'ArrowLeft',r:'ArrowRight'}];
+function step(){
+  if(Mode.bot&&state==='play')botThink();
+  tanks.forEach((t,i)=>{
+    if(!t.alive||state==='over')return;const I=ctl(i);
+    if(I.l)t.a-=ROT;if(I.r)t.a+=ROT;
+    const mv=(I.f?SPD:0)-(I.b?SPD*.7:0);if(!mv)return;
+    const o=tanks[1-i],nx=t.x+Math.cos(t.a)*mv,ny=t.y+Math.sin(t.a)*mv,ok=(x,y)=>!circHitsWalls(x,y,TR)&&Math.hypot(x-o.x,y-o.y)>TR*2;
+    if(ok(nx,t.y))t.x=nx;if(ok(t.x,ny))t.y=ny;
+  });
+  for(const s of shells){
+    s.age++;s.x+=s.vx;if(circHitsWalls(s.x,s.y,BR)){s.x-=s.vx;s.vx*=-1}
+    s.y+=s.vy;if(circHitsWalls(s.x,s.y,BR)){s.y-=s.vy;s.vy*=-1}
+    tanks.forEach((t,i)=>{if(t.alive&&!(s.o===i&&s.age<14)&&Math.hypot(s.x-t.x,s.y-t.y)<TR+BR){t.alive=false;s.age=LIFE;boom(t.x,t.y,COL[i])}});
+  }
+  shells=shells.filter(s=>s.age<LIFE);
+  spark.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.94;p.vy*=.94;p.l--});spark=spark.filter(p=>p.l>0);
+  if(state==='play'&&tanks.some(t=>!t.alive)){state='ending';endTimer=60}
+  if(state==='ending'&&--endTimer<=0){
+    const a=tanks[0].alive,b=tanks[1].alive,w=a&&!b?0:b&&!a?1:-1;
+    if(w>=0)score[w]++;upd();
+    if(w>=0&&score[w]>=5){state='over';over=true;banner='';
+      document.getElementById('ovT').textContent=`${Mode.name(w+1)} wins!`;document.getElementById('ovT').style.color=COL[w];
+      document.getElementById('ovS').textContent=`${score[0]} – ${score[1]}`;document.getElementById('ov').classList.add('show')}
+    else{state='between';banner=w<0?'Both destroyed!':`Point to ${Mode.name(w+1)}`;bannerCol=w<0?'#eef0ff':COL[w];setTimeout(()=>{if(!over)newRound()},1300)}
+  }
+}
+function boom(x,y,c){for(let i=0;i<40;i++){const a=Math.random()*7,v=1+Math.random()*5;spark.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:30+Math.random()*30,c})}}
+function draw(){
+  const s=cv.width/W;ctx.setTransform(s,0,0,s,0,0);
+  ctx.fillStyle='#0b0d1a';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(120,130,200,.06)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=W;x+=50){ctx.moveTo(x,0);ctx.lineTo(x,H)}for(let y=0;y<=H;y+=50){ctx.moveTo(0,y);ctx.lineTo(W,y)}ctx.stroke();
+  ctx.fillStyle='#3a4170';for(const[x,y,w,h]of walls){ctx.beginPath();ctx.roundRect(x,y,w,h,4);ctx.fill()}
+  ctx.strokeStyle='#3a4170';ctx.lineWidth=6;ctx.strokeRect(3,3,W-6,H-6);
+  tanks.forEach((t,i)=>{if(!t.alive)return;ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.a);
+    ctx.fillStyle=DARK[i];ctx.fillRect(-18,-16,36,8);ctx.fillRect(-18,8,36,8);
+    ctx.fillStyle=COL[i];ctx.shadowColor=COL[i];ctx.shadowBlur=14;ctx.beginPath();ctx.roundRect(-15,-11,30,22,5);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='#eef0ff';ctx.fillRect(4,-3,20,6);ctx.fillStyle=DARK[i];ctx.beginPath();ctx.arc(0,0,7,0,7);ctx.fill();ctx.restore()});
+  shells.forEach(b=>{ctx.fillStyle=COL[b.o];ctx.shadowColor=COL[b.o];ctx.shadowBlur=10;ctx.beginPath();ctx.arc(b.x,b.y,BR,0,7);ctx.fill()});ctx.shadowBlur=0;
+  spark.forEach(p=>{ctx.globalAlpha=Math.min(1,p.l/30);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)});ctx.globalAlpha=1;
+  if(banner){ctx.font='900 56px ui-rounded,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=bannerCol;ctx.shadowColor=bannerCol;ctx.shadowBlur=24;ctx.fillText(banner,W/2,H/2);ctx.shadowBlur=0}
+}
+let acc=0,lt=performance.now();
+function loop(t){acc+=Math.min(.1,(t-lt)/1000);lt=t;while(acc>=STEP){step();acc-=STEP}draw();requestAnimationFrame(loop)}
+const GAME=new Set(['w','a','s','d','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter','f','/']);
+addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;if(GAME.has(k))e.preventDefault();
+  if(!e.repeat){if(k===' '||k==='f')fire(0);if(k==='Enter'||k==='/')fire(Mode.bot?0:1)}keys[k]=true});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false});
+addEventListener('blur',()=>keys={});
+document.getElementById('restart').onclick=e=>{e.target.blur();newMatch()};document.getElementById('again').onclick=e=>{e.target.blur();newMatch()};
+let bk={},plan=null,planT=0,fireCd=0,nav=null,navT=0;
+const CELL=25,GW=W/CELL,GH=H/CELL;
+function ctl(i){if(Mode.bot&&i===1)return bk;const sets=Mode.bot?CTRL:[CTRL[i]],o={};for(const k of sets)for(const d in k)if(keys[k[d]])o[d]=1;return o}
+function angDiff(a,b){let d=(b-a)%(2*Math.PI);if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;return d}
+function simShot(a){const t=tanks[1],e=tanks[0];let x=t.x+Math.cos(a)*(TR+8),y=t.y+Math.sin(a)*(TR+8);if(circHitsWalls(x,y,BR))return 0;let vx=Math.cos(a)*BSPD,vy=Math.sin(a)*BSPD;
+  for(let s=0;s<300;s++){x+=vx;if(circHitsWalls(x,y,BR)){x-=vx;vx*=-1}y+=vy;if(circHitsWalls(x,y,BR)){y-=vy;vy*=-1}
+    if(Math.hypot(x-e.x,y-e.y)<TR+BR-2)return 1;if(s>=14&&Math.hypot(x-t.x,y-t.y)<TR+BR+6)return -1}
+  return 0}
+function field(){const e=tanks[0],D=new Array(GW*GH).fill(1e9),q=[],s=Math.floor(e.y/CELL)*GW+Math.floor(e.x/CELL);D[s]=0;q.push(s);
+  for(let h=0;h<q.length;h++){const i=q[h],x=i%GW,y=i/GW|0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=GW||ny>=GH)continue;const j=ny*GW+nx;if(D[j]<1e9||circHitsWalls((nx+.5)*CELL,(ny+.5)*CELL,TR+1))continue;D[j]=D[i]+1;q.push(j)}}
+  return D}
+function botThink(){
+  const t=tanks[1],e=tanks[0],hard=Mode.level==='hard';bk={};if(!t.alive||!e.alive)return;
+  if(fireCd>0)fireCd--;
+  if(hard){let th=null;for(const s of shells){if(s.o===1&&s.age<14)continue;for(let k=0;k<36;k+=4)if(Math.hypot(s.x+s.vx*k-t.x,s.y+s.vy*k-t.y)<TR+12){th=s;break}if(th)break}
+    if(th){let best=-1,ch=0;for(const m of[1,-1,0]){let md=1e9;for(let k=0;k<36;k+=3){const px=t.x+Math.cos(t.a)*SPD*k*m,py=t.y+Math.sin(t.a)*SPD*k*m;md=Math.min(md,Math.hypot(th.x+th.vx*k-px,th.y+th.vy*k-py))}if(md>best){best=md;ch=m}}
+      if(ch===1)bk.f=1;else if(ch===-1)bk.b=1;if(best>TR+8)return}}
+  if(--planT<=0){planT=hard?12:26;plan=null;const direct=Math.atan2(e.y-t.y,e.x-t.x);
+    if(simShot(direct)===1)plan=direct;
+    else{const n=hard?120:36;let bd=1e9;for(let k=0;k<n;k++){const a=k*2*Math.PI/n;if(simShot(a)===1){const d=Math.abs(angDiff(t.a,a));if(d<bd){bd=d;plan=a}}}}
+    if(plan!==null&&!hard)plan+=(Math.random()-.5)*.14;}
+  if(plan!==null){const d=angDiff(t.a,plan);if(d>ROT/2)bk.r=1;else if(d<-ROT/2)bk.l=1;
+    if(Math.abs(d)<(hard?.05:.09)&&fireCd<=0){fire(1);fireCd=hard?28:75;planT=0}return}
+  if(--navT<=0||!nav){navT=30;nav=field()}
+  const cx=Math.floor(t.x/CELL),cy=Math.floor(t.y/CELL);let bv=1e9,tx=e.x,ty=e.y;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=GW||y>=GH)continue;const v=nav[y*GW+x];if(v<bv){bv=v;tx=(x+.5)*CELL;ty=(y+.5)*CELL}}
+  const want=Math.atan2(ty-t.y,tx-t.x),d=angDiff(t.a,want);if(d>ROT/2)bk.r=1;else if(d<-ROT/2)bk.l=1;if(Math.abs(d)<.7)bk.f=1;
+}
+const _nr=newRound;newRound=function(){_nr();plan=null;planT=20;nav=null;fireCd=40};
+newMatch();resize();requestAnimationFrame(loop);Mode.init({onStart:newMatch});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Light Cycles — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .stage{position:relative;width:min(96vw,960px);margin:0 auto}
+  canvas{display:block;width:100%;aspect-ratio:8/5;border-radius:14px;border:1px solid var(--line);background:#080912}
+  .banner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+  .banner .big{font-size:clamp(34px,8vw,80px);font-weight:900;text-shadow:0 0 30px currentColor}
+  .banner .sub{color:var(--muted);margin-top:6px;font-weight:700}
+  .pads{display:none;justify-content:space-between;width:min(96vw,960px);margin:14px auto 0}
+  @media (pointer:coarse){.pads{display:flex}}
+  .pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);gap:4px}
+  .pad button{border:0;border-radius:12px;background:var(--panel2);color:var(--ink);font-size:22px;touch-action:none}
+  .pad.p1 button{box-shadow:inset 0 0 0 2px var(--p1)} .pad.p2 button{box-shadow:inset 0 0 0 2px var(--p2)}
+  .pad button:active{background:#333a60}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Light Cycles</h1><button class="btn" id="restart">New match</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1">Player 1 · <b id="s1">0</b></span><span style="color:var(--muted)">first to 3</span><span class="pill p2"><span class="n2">Player 2</span> · <b id="s2">0</b></span></div>
+  <div class="stage"><canvas id="c"></canvas><div class="banner"><div class="big" id="bt"></div><div class="sub" id="bs"></div></div></div>
+  <div class="pads">
+    <div class="pad p1" data-p="0"><span></span><button data-d="0">▲</button><span></span><button data-d="3">◀</button><span></span><button data-d="1">▶</button><span></span><button data-d="2">▼</button><span></span></div>
+    <div class="pad p2" data-p="1"><span></span><button data-d="0">▲</button><span></span><button data-d="3">◀</button><span></span><button data-d="1">▶</button><span></span><button data-d="2">▼</button><span></span></div>
+  </div>
+  <p class="help"><span class="p1t">Player 1</span>: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp;·&nbsp; <span class="p2t">Player 2</span>: <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> &nbsp;·&nbsp; <kbd>Space</kbd> to start a round<br>Don't hit a wall or any trail. Rounds speed up the longer they last.</p>
+</div>
+<script src="../js/mode.js"></script>
+<script>
+const COLS=96,ROWS=60,cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const DIRS=[[0,-1],[1,0],[0,1],[-1,0]]; // up right down left
+const COLORS=['#ff5d73','#3ad1ff'],HEADS=['#ffd0d6','#d2f3ff'];
+const bt=document.getElementById('bt'),bs=document.getElementById('bs');
+let grid,P,state,wins=[0,0],timer=null,ticks=0,cell;
+
+function resize(){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.width*5/8*dpr);cell=cv.width/COLS;draw()}
+addEventListener('resize',resize);
+
+function newRound(){
+  grid=new Uint8Array(COLS*ROWS);ticks=0;
+  P=[{x:12,y:ROWS>>1,dir:1,q:[],alive:true},{x:COLS-13,y:ROWS>>1,dir:3,q:[],alive:true}];
+  P.forEach((p,i)=>grid[p.y*COLS+p.x]=i+1);
+  state='ready';banner('Ready?','Press Space or tap to start','#eef0ff');draw();
+}
+function newMatch(){wins=[0,0];updScore();clearTimeout(timer);newRound()}
+function banner(t,s,col){bt.textContent=t;bs.textContent=s;bt.style.color=col||'#eef0ff'}
+function updScore(){document.getElementById('s1').textContent=wins[0];document.getElementById('s2').textContent=wins[1]}
+
+function start(){
+  if(state==='matchover'){newMatch();return}
+  if(state==='roundover'){newRound()}
+  if(state!=='ready')return;
+  state='countdown';let n=3;
+  const step=()=>{if(state!=='countdown')return;if(n>0){banner(n,'','#eef0ff');n--;timer=setTimeout(step,600)}else{banner('','');state='running';tick()}};
+  step();
+}
+function turn(pi,d){
+  if(state!=='running'&&state!=='countdown')return;
+  const p=P[pi],ref=p.q.length?p.q[p.q.length-1]:p.dir;
+  if(d===ref||(d+2)%4===ref||p.q.length>=3)return;
+  p.q.push(d);
+}
+function tick(){
+  if(state!=='running')return;ticks++;
+  if(Mode.bot){P[1].q=[];P[1].dir=botDir()}
+  const next=P.map(p=>{if(p.q.length)p.dir=p.q.shift();return{x:p.x+DIRS[p.dir][0],y:p.y+DIRS[p.dir][1]}});
+  next.forEach((n,i)=>{if(n.x<0||n.y<0||n.x>=COLS||n.y>=ROWS||grid[n.y*COLS+n.x])P[i].alive=false});
+  if(next[0].x===next[1].x&&next[0].y===next[1].y){P[0].alive=P[1].alive=false}
+  P.forEach((p,i)=>{if(p.alive){p.x=next[i].x;p.y=next[i].y;grid[p.y*COLS+p.x]=i+1}});
+  draw();
+  if(!P[0].alive||!P[1].alive){endRound();return}
+  timer=setTimeout(tick,Math.max(32,62-ticks*0.06));
+}
+function endRound(){
+  const a=P[0].alive,b=P[1].alive;
+  if(a&&!b)wins[0]++;else if(b&&!a)wins[1]++;
+  updScore();draw(true);
+  const w=a&&!b?0:b&&!a?1:-1;
+  if(wins[0]>=3||wins[1]>=3){state='matchover';banner(`${Mode.name(w+1)} wins the match!`,'Press Space or tap for a rematch',COLORS[w])}
+  else{state='roundover';banner(w<0?'Head-on — no point':`${Mode.name(w+1)} takes the round`,'Press Space or tap for the next round',w<0?'#eef0ff':COLORS[w])}
+}
+function draw(crash){
+  if(!grid)return;const W=cv.width,H=cv.height;
+  ctx.fillStyle='#080912';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(120,130,200,.07)';ctx.lineWidth=1;ctx.beginPath();
+  for(let x=0;x<=COLS;x+=4){ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,H)}for(let y=0;y<=ROWS;y+=4){ctx.moveTo(0,y*cell);ctx.lineTo(W,y*cell)}ctx.stroke();
+  for(let i=0;i<2;i++){
+    ctx.fillStyle=COLORS[i];ctx.shadowColor=COLORS[i];ctx.shadowBlur=cell*1.2;
+    for(let k=0;k<grid.length;k++)if(grid[k]===i+1)ctx.fillRect((k%COLS)*cell,((k/COLS)|0)*cell,cell+.5,cell+.5);
+  }
+  ctx.shadowBlur=cell*3;
+  P.forEach((p,i)=>{ctx.fillStyle=p.alive?HEADS[i]:'#ffffff';ctx.shadowColor=p.alive?COLORS[i]:'#fff';const s=p.alive?1:2.2;ctx.fillRect((p.x+.5-s/2)*cell,(p.y+.5-s/2)*cell,cell*s,cell*s)});
+  ctx.shadowBlur=0;
+}
+const KEYS={w:[0,0],d:[0,1],s:[0,2],a:[0,3],ArrowUp:[1,0],ArrowRight:[1,1],ArrowDown:[1,2],ArrowLeft:[1,3]};
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();start();return}
+  const k=KEYS[e.key.length===1?e.key.toLowerCase():e.key];if(k){e.preventDefault();turn(Mode.bot?0:k[0],k[1])}
+});
+cv.addEventListener('pointerdown',start);
+document.querySelectorAll('.pad').forEach(pad=>pad.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();if(state==='ready'||state==='roundover'||state==='matchover')start();turn(Mode.bot?0:+pad.dataset.p,+b.dataset.d)}));
+document.getElementById('restart').onclick=newMatch;
+function flood(sx,sy,block){const seen=new Uint8Array(COLS*ROWS),st=[sy*COLS+sx];seen[st[0]]=1;let n=0;
+  while(st.length&&n<1500){const k=st.pop();n++;const x=k%COLS,y=k/COLS|0;
+    for(const[dx,dy]of DIRS){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=COLS||ny>=ROWS)continue;const j=ny*COLS+nx;if(seen[j]||grid[j]||block.has(j))continue;seen[j]=1;st.push(j)}}
+  return n}
+function botDir(){
+  const me=P[1],op=P[0],hard=Mode.level==='hard',block=new Set(),opts=[];
+  DIRS.forEach(([dx,dy])=>block.add((op.y+dy)*COLS+op.x+dx));
+  for(let d=0;d<4;d++){if((d+2)%4===me.dir)continue;const x=me.x+DIRS[d][0],y=me.y+DIRS[d][1];
+    if(x<0||y<0||x>=COLS||y>=ROWS||grid[y*COLS+x]){opts.push({d,s:-1e9});continue}
+    let s=flood(x,y,block);if(block.has(y*COLS+x))s-=400;if(d===me.dir)s+=3;
+    s+=hard?-Math.hypot(x-op.x,y-op.y)*.4:Math.random()*30;opts.push({d,s})}
+  if(!hard&&Math.random()<.1){const ok=opts.filter(o=>o.s>-1e8);if(ok.length)return ok[Math.random()*ok.length|0].d}
+  opts.sort((a,b)=>b.s-a.s);return opts.length?opts[0].d:me.dir;
+}
+newMatch();resize();
+Mode.init({onStart:()=>{document.querySelector('.pad.p2').style.visibility=Mode.bot?'hidden':'';clearTimeout(timer);newMatch()}});
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dots &amp; Boxes — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .controls{display:flex;justify-content:center;align-items:center;gap:10px;color:var(--muted);margin-bottom:14px}
+  svg{display:block;margin:0 auto;width:min(94vw,600px);height:auto;touch-action:manipulation}
+  .dot{fill:var(--ink)}
+  .vis{stroke:var(--line);stroke-width:7;stroke-linecap:round;transition:stroke .15s}
+  .hit{stroke:transparent;stroke-width:26;cursor:pointer}
+  g.edge:not(.taken):hover .vis{stroke:var(--turn);opacity:.55}
+  g.edge.taken .hit{cursor:default}
+  g.edge.p1 .vis{stroke:var(--p1)} g.edge.p2 .vis{stroke:var(--p2)}
+  g.edge.last .vis{stroke-width:10}
+  .box{fill:transparent;transition:fill .3s}
+  .box.p1{fill:color-mix(in srgb,var(--p1) 32%,transparent)} .box.p2{fill:color-mix(in srgb,var(--p2) 32%,transparent)}
+  .lbl{font-weight:900;font-size:22px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .lbl.p1{fill:var(--p1)}.lbl.p2{fill:var(--p2)}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Dots &amp; Boxes</h1><button class="btn" id="restart">Restart</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="p1">Player 1 · <b id="s1">0</b></span><span class="pill p2" id="p2"><span class="n2">Player 2</span> · <b id="s2">0</b></span></div>
+  <div class="controls">Board <select id="size"><option value="3">3 × 3</option><option value="4">4 × 4</option><option value="5" selected>5 × 5</option><option value="6">6 × 6</option><option value="7">7 × 7</option></select></div>
+  <svg id="board" role="img" aria-label="Dots and boxes board"></svg>
+  <p class="help">Take turns drawing a line between two neighbouring dots.<br>Close the fourth side of a box to claim it — then you must move again. Most boxes wins.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+const svg=document.getElementById('board'),NS='http://www.w3.org/2000/svg',GAP=70,M=24;
+let N,edges,boxes,turn,score,lastKey,starter=1,botT=0,ALL=[];
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const key=(o,r,c)=>`${o}${r},${c}`;
+
+function reset(){
+  N=+document.getElementById('size').value;edges={};boxes={};score={1:0,2:0};lastKey=null;
+  starter=starter===1?2:1;turn=starter;
+  document.getElementById('ov').classList.remove('show');
+  const S=GAP*N+M*2;svg.setAttribute('viewBox',`0 0 ${S} ${S}`);svg.innerHTML='';
+  const gb=el('g'),ge=el('g'),gd=el('g');svg.append(gb,ge,gd);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    gb.appendChild(el('rect',{class:'box',id:'b'+r+','+c,x:M+c*GAP+4,y:M+r*GAP+4,width:GAP-8,height:GAP-8,rx:6}));
+    const t=el('text',{class:'lbl',id:'t'+r+','+c,x:M+c*GAP+GAP/2,y:M+r*GAP+GAP/2});gb.appendChild(t);
+  }
+  ALL=[];const addEdge=(o,r,c,x1,y1,x2,y2)=>{ALL.push(key(o,r,c));const g=el('g',{class:'edge','data-k':key(o,r,c)});g.append(el('line',{class:'vis',x1,y1,x2,y2}),el('line',{class:'hit',x1,y1,x2,y2}));ge.appendChild(g)};
+  for(let r=0;r<=N;r++)for(let c=0;c<N;c++)addEdge('h',r,c,M+c*GAP,M+r*GAP,M+(c+1)*GAP,M+r*GAP);
+  for(let r=0;r<N;r++)for(let c=0;c<=N;c++)addEdge('v',r,c,M+c*GAP,M+r*GAP,M+c*GAP,M+(r+1)*GAP);
+  for(let r=0;r<=N;r++)for(let c=0;c<=N;c++)gd.appendChild(el('circle',{class:'dot',cx:M+c*GAP,cy:M+r*GAP,r:6}));
+  render();
+}
+function full(r,c){return r>=0&&c>=0&&r<N&&c<N&&edges[key('h',r,c)]&&edges[key('h',r+1,c)]&&edges[key('v',r,c)]&&edges[key('v',r,c+1)]}
+svg.addEventListener('click',e=>{if(botTurn())return;const g=e.target.closest('g.edge');if(g)playEdge(g.dataset.k)});
+function playEdge(k){
+  if(edges[k]||score[1]+score[2]===N*N)return;
+  edges[k]=turn;lastKey=k;
+  const o=k[0],[r,c]=k.slice(1).split(',').map(Number);
+  const cand=o==='h'?[[r-1,c],[r,c]]:[[r,c-1],[r,c]];let got=0;
+  for(const[br,bc]of cand)if(full(br,bc)&&!boxes[br+','+bc]){boxes[br+','+bc]=turn;score[turn]++;got++}
+  if(!got)turn=turn===1?2:1;
+  render();
+  if(score[1]+score[2]===N*N){
+    const w=score[1]===score[2]?0:score[1]>score[2]?1:2;
+    document.getElementById('ovT').textContent=w?`${Mode.name(w)} wins!`:'Draw!';
+    document.getElementById('ovT').style.color=w?`var(--p${w})`:'var(--ink)';
+    document.getElementById('ovS').textContent=`${score[1]} – ${score[2]}`;
+    setTimeout(()=>document.getElementById('ov').classList.add('show'),450);
+  }
+}
+function render(){
+  document.body.style.setProperty('--turn',`var(--p${turn})`);
+  svg.querySelectorAll('g.edge').forEach(g=>{const o=edges[g.dataset.k];g.setAttribute('class','edge'+(o?` taken p${o}`:'')+(g.dataset.k===lastKey?' last':''))});
+  for(const b in boxes){svg.getElementById('b'+b).setAttribute('class','box p'+boxes[b]);const t=svg.getElementById('t'+b);t.setAttribute('class','lbl p'+boxes[b]);t.textContent=boxes[b]}
+  document.getElementById('s1').textContent=score[1];document.getElementById('s2').textContent=score[2];
+  const done=score[1]+score[2]===N*N;
+  document.getElementById('p1').classList.toggle('active',!done&&turn===1);document.getElementById('p2').classList.toggle('active',!done&&turn===2);
+  if(botTurn()&&!botT){botT=setTimeout(()=>{botT=0;if(botTurn())botMove()},550)}
+}
+document.getElementById('restart').onclick=reset;document.getElementById('again').onclick=reset;document.getElementById('size').onchange=reset;
+function botTurn(){return Mode.bot&&turn===2&&score[1]+score[2]<N*N}
+function boxesOf(k){const o=k[0],[r,c]=k.slice(1).split(',').map(Number);return(o==='h'?[[r-1,c],[r,c]]:[[r,c-1],[r,c]]).filter(([a,b])=>a>=0&&b>=0&&a<N&&b<N)}
+function sides(E,r,c){return(E[key('h',r,c)]?1:0)+(E[key('h',r+1,c)]?1:0)+(E[key('v',r,c)]?1:0)+(E[key('v',r,c+1)]?1:0)}
+function giveaway(k){const E={...edges};E[k]=1;let n=0;for(;;){let f=null;for(const e of ALL)if(!E[e]&&boxesOf(e).some(([a,b])=>sides(E,a,b)===3)){f=e;break}if(!f)return n;E[f]=1;n+=boxesOf(f).filter(([a,b])=>sides(E,a,b)===4).length}}
+function botMove(){
+  const free=ALL.filter(k=>!edges[k]);if(!free.length)return;const hard=Mode.level==='hard',rnd=a=>a[Math.random()*a.length|0];
+  const take=free.filter(k=>boxesOf(k).some(([a,b])=>sides(edges,a,b)===3));
+  if(take.length&&(hard||Math.random()<.75))return playEdge(rnd(take));
+  if(!hard&&Math.random()<.3)return playEdge(rnd(free));
+  const safe=free.filter(k=>boxesOf(k).every(([a,b])=>sides(edges,a,b)<2));
+  if(safe.length)return playEdge(rnd(safe));
+  let best=1e9,pick=free[0];for(const k of free){const g=giveaway(k)+Math.random()*.5;if(g<best){best=g;pick=k}}
+  playEdge(pick);
+}
+reset();Mode.init({onStart:reset});
+</script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battleship — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .boards{display:flex;gap:28px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+  .bwrap h3{margin:0 0 8px;text-align:center;font-size:15px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;padding:8px;background:#0a2440;border-radius:12px;border:2px solid #123a63}
+  .grid.big{width:min(92vw,480px)}.grid.small{width:min(92vw,260px)}
+  .grid div{aspect-ratio:1;border-radius:3px;background:#0f3157;position:relative}
+  .grid.big.armed div:not(.hit):not(.miss){cursor:crosshair}
+  .grid.big.armed div:not(.hit):not(.miss):hover{background:#1b4c80;box-shadow:inset 0 0 0 2px var(--turn)}
+  .grid div.ship{background:#8a93b8}
+  .grid div.miss::after{content:"";position:absolute;inset:35%;border-radius:50%;background:#7fa6d1;opacity:.7}
+  .grid div.hit{background:#e8743b}
+  .grid div.hit::after{content:"✕";position:absolute;inset:0;display:grid;place-items:center;font-weight:900;color:#fff;font-size:70%}
+  .grid div.sunk{background:#8b2236}
+  .grid div.pop{animation:pop .3s ease-out}
+  .msg{text-align:center;font-weight:800;font-size:20px;min-height:30px;margin-bottom:12px}
+  .bar{display:flex;gap:10px;justify-content:center;margin:16px 0}
+  .fleet{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  .fleet span{font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--panel2);color:var(--ink)}
+  .fleet span.dead{text-decoration:line-through;color:var(--muted)}
+  .cover{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);z-index:40;text-align:center;padding:20px}
+  .cover.show{display:flex}
+  .cover h2{font-size:clamp(30px,6vw,52px);margin:0}
+  .cover p{color:var(--muted);margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Battleship</h1><button class="btn" id="restart">New game</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="p1">Player 1 · <b id="w1">0</b></span><span class="pill p2" id="p2"><span class="n2">Player 2</span> · <b id="w2">0</b></span></div>
+  <div class="msg" id="msg"></div>
+  <div id="setup" style="display:none">
+    <div class="boards"><div class="bwrap"><h3>Your fleet (keep it secret!)</h3><div class="grid big" id="setupGrid"></div></div></div>
+    <div class="bar"><button class="btn" id="shuffle">Shuffle ships</button><button class="btn primary" id="ready">Ready</button></div>
+  </div>
+  <div id="battle" style="display:none">
+    <div class="boards">
+      <div class="bwrap"><h3>Enemy waters — tap to fire</h3><div class="grid big" id="target"></div><div class="fleet" id="enemyFleet"></div></div>
+      <div class="bwrap"><h3>Your fleet</h3><div class="grid small" id="own"></div><div class="fleet" id="ownFleet"></div></div>
+    </div>
+  </div>
+  <p class="help">Pass-and-play: hand the device over when the screen says so, and don't peek.<br>Score a hit and you fire again. Sink all five enemy ships to win.</p>
+</div>
+<div class="cover" id="cover"><h2 id="cvT"></h2><p id="cvS"></p><button class="btn primary" id="cvBtn">I'm ready</button></div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const N=10,SHIPS=[['Carrier',5],['Battleship',4],['Cruiser',3],['Submarine',3],['Destroyer',2]];
+const $=id=>document.getElementById(id),msg=$('msg'),wins={1:0,2:0};
+let fleets,shots,turn,phase,locked;
+function mkGrid(el){el.innerHTML='';for(let i=0;i<N*N;i++){const d=document.createElement('div');d.dataset.i=i;el.appendChild(d)}}
+['setupGrid','target','own'].forEach(id=>mkGrid($(id)));
+function randomFleet(){
+  for(;;){const grid=Array(N*N).fill(-1),ships=[];let ok=true;
+    for(const[name,len]of SHIPS){let placed=false;
+      for(let t=0;t<300&&!placed;t++){const h=Math.random()<.5,r=Math.floor(Math.random()*(h?N:N-len+1)),c=Math.floor(Math.random()*(h?N-len+1:N));
+        const cells=[];for(let k=0;k<len;k++)cells.push(h?r*N+c+k:(r+k)*N+c);
+        const clear=cells.every(i=>{const rr=i/N|0,cc=i%N;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const a=rr+dr,b=cc+dc;if(a>=0&&a<N&&b>=0&&b<N&&grid[a*N+b]!==-1)return false}return true});
+        if(clear){cells.forEach(i=>grid[i]=ships.length);ships.push({name,cells,hits:0});placed=true}}
+      if(!placed){ok=false;break}}
+    if(ok)return{grid,ships};
+  }
+}
+const sunk=s=>s.hits>=s.cells.length;
+function paint(el,p,{showShips,shotsBy}){
+  const f=fleets[p],sh=shots[shotsBy];
+  [...el.children].forEach((d,i)=>{const s=f.grid[i],v=sh?sh[i]:0;
+    d.className=(showShips&&s>=0?'ship ':'')+(v===1?'miss':v===2?(sunk(f.ships[s])?'hit sunk':'hit'):'')});
+}
+function fleetList(el,p){el.innerHTML=fleets[p].ships.map(s=>`<span class="${sunk(s)?'dead':''}">${s.name}</span>`).join('')}
+function pills(){$('w1').textContent=wins[1];$('w2').textContent=wins[2];$('p1').classList.toggle('active',phase!=='over'&&turn===1);$('p2').classList.toggle('active',phase!=='over'&&turn===2);document.body.style.setProperty('--turn',`var(--p${turn})`)}
+function cover(t,s,col,next){$('cvT').textContent=t;$('cvT').style.color=col;$('cvS').textContent=s;$('cover').classList.add('show');$('cvBtn').onclick=()=>{$('cover').classList.remove('show');next()}}
+function newGame(){
+  fleets={1:randomFleet(),2:randomFleet()};shots={1:Array(N*N).fill(0),2:Array(N*N).fill(0)};turn=1;phase='setup';locked=false;
+  $('ov').classList.remove('show');$('battle').style.display='none';$('setup').style.display='none';pills();
+  if(Mode.bot)showSetup();else cover('Player 1: set up your fleet','Player 2, look away!','var(--p1)',showSetup);
+}
+function showSetup(){$('setup').style.display='';$('battle').style.display='none';msg.textContent=`Player ${turn} — arrange your fleet`;msg.style.color=`var(--p${turn})`;paint($('setupGrid'),turn,{showShips:true});pills()}
+$('shuffle').onclick=()=>{fleets[turn]=randomFleet();paint($('setupGrid'),turn,{showShips:true})};
+$('ready').onclick=()=>{$('setup').style.display='none';
+  if(Mode.bot){turn=1;phase='battle';showBattle();return}
+  if(turn===1){turn=2;pills();cover('Player 2: set up your fleet','Player 1, look away!','var(--p2)',showSetup)}
+  else{turn=1;phase='battle';pills();cover("Player 1's turn",'Player 2, look away!','var(--p1)',showBattle)}};
+function showBattle(){
+  const o=3-turn;$('battle').style.display='';locked=false;
+  paint($('target'),o,{showShips:false,shotsBy:turn});paint($('own'),turn,{showShips:true,shotsBy:o});
+  fleetList($('enemyFleet'),o);fleetList($('ownFleet'),turn);$('target').classList.add('armed');
+  msg.textContent=`${Mode.name(turn)} — fire!`;msg.style.color=`var(--p${turn})`;pills();
+}
+$('target').addEventListener('click',e=>{
+  const d=e.target.closest('[data-i]');if(!d||phase!=='battle'||locked||(Mode.bot&&turn!==1))return;const i=+d.dataset.i,o=3-turn,sh=shots[turn];if(sh[i])return;
+  const s=fleets[o].grid[i];
+  if(s>=0){sh[i]=2;const ship=fleets[o].ships[s];ship.hits++;
+    paint($('target'),o,{showShips:false,shotsBy:turn});fleetList($('enemyFleet'),o);$('target').children[i].classList.add('pop');
+    if(fleets[o].ships.every(sunk)){phase='over';wins[turn]++;pills();msg.textContent='Fleet destroyed!';$('target').classList.remove('armed');
+      paint($('target'),o,{showShips:true,shotsBy:turn});
+      $('ovT').textContent=`${Mode.name(turn)} wins!`;$('ovT').style.color=`var(--p${turn})`;$('ovS').textContent=`Shots fired: ${sh.filter(Boolean).length}`;setTimeout(()=>$('ov').classList.add('show'),900);return}
+    msg.textContent=sunk(ship)?`You sank the ${ship.name}! Fire again.`:'Hit! Fire again.';
+  }else{
+    sh[i]=1;paint($('target'),o,{showShips:false,shotsBy:turn});$('target').children[i].classList.add('pop');
+    msg.textContent='Miss.';locked=true;$('target').classList.remove('armed');
+    setTimeout(()=>{if(Mode.bot){turn=2;pills();botFire();return}$('battle').style.display='none';turn=o;pills();cover(`Player ${turn}'s turn`,`Player ${3-turn}, look away!`,`var(--p${turn})`,showBattle)},1100);
+  }
+});
+function botFire(keep){
+  if(phase!=='battle')return;const sh=shots[2],f=fleets[1];
+  if(!keep){msg.textContent='Bot is aiming…';msg.style.color='var(--p2)'}
+  setTimeout(()=>{
+    if(phase!=='battle'||!Mode.bot)return;
+    const i=botPick(),s=f.grid[i];sh[i]=s>=0?2:1;
+    if(s>=0)f.ships[s].hits++;
+    paint($('own'),1,{showShips:true,shotsBy:2});fleetList($('ownFleet'),1);$('own').children[i].classList.add('pop');
+    if(s>=0){const ship=f.ships[s];
+      if(f.ships.every(sunk)){phase='over';wins[2]++;pills();msg.textContent='The bot sank your whole fleet!';paint($('target'),2,{showShips:true,shotsBy:1});
+        $('ovT').textContent='Bot wins!';$('ovT').style.color='var(--p2)';$('ovS').textContent=`Shots fired: ${sh.filter(Boolean).length}`;setTimeout(()=>$('ov').classList.add('show'),900);return}
+      msg.textContent=sunk(ship)?`Bot sank your ${ship.name}!`:`Bot hit your ${ship.name}!`;botFire(true)}
+    else{msg.textContent='Bot missed — your turn, fire!';msg.style.color='var(--p1)';turn=1;pills();locked=false;$('target').classList.add('armed')}
+  },Mode.level==='hard'?750:950);
+}
+function botPick(){
+  const sh=shots[2],f=fleets[1],hard=Mode.level==='hard',rc=i=>[i/N|0,i%N],inb=(a,b)=>a>=0&&a<N&&b>=0&&b<N;
+  const banned=new Set();
+  if(hard)f.ships.filter(sunk).forEach(s=>s.cells.forEach(i=>{const[r,c]=rc(i);for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)if(inb(r+dr,c+dc))banned.add((r+dr)*N+c+dc)}));
+  const ok=i=>!sh[i]&&!banned.has(i),live=i=>sh[i]===2&&!sunk(f.ships[f.grid[i]]);
+  const open=[];for(let i=0;i<N*N;i++)if(ok(i))open.push(i);
+  const hits=open.length?[...Array(N*N).keys()].filter(live):[];
+  if(hits.length&&(hard||Math.random()<.7)){const cand=[];
+    for(const i of hits){const[r,c]=rc(i);for(const[dr,dc]of[[0,1],[1,0]]){if(!inb(r+dr,c+dc)||!live((r+dr)*N+c+dc))continue;
+      for(const s of[1,-1]){let a=r,b=c;while(inb(a,b)&&live(a*N+b)){a+=dr*s;b+=dc*s}if(inb(a,b)&&ok(a*N+b))cand.push(a*N+b)}}}
+    if(!cand.length)for(const i of hits){const[r,c]=rc(i);for(const[dr,dc]of[[0,1],[1,0],[0,-1],[-1,0]])if(inb(r+dr,c+dc)&&ok((r+dr)*N+c+dc))cand.push((r+dr)*N+c+dc)}
+    if(cand.length)return cand[Math.random()*cand.length|0]}
+  if(hard){const rem=f.ships.filter(s=>!sunk(s)).map(s=>s.cells.length),sc=new Array(N*N).fill(0);
+    for(const L of rem)for(let r=0;r<N;r++)for(let c=0;c<N;c++)for(const h of[1,0]){if(h?c+L>N:r+L>N)continue;const cells=[];for(let k=0;k<L;k++)cells.push(h?r*N+c+k:(r+k)*N+c);if(cells.every(ok))cells.forEach(i=>sc[i]++)}
+    let best=-1,pick=open[0];for(const i of open){const v=sc[i]+Math.random()*.5;if(v>best){best=v;pick=i}}return pick}
+  const par=open.filter(i=>{const[r,c]=rc(i);return(r+c)%2===0}),pool=par.length?par:open;return pool[Math.random()*pool.length|0];
+}
+$('restart').onclick=newGame;$('again').onclick=newGame;
+Mode.init({onStart:newGame});
+}
+</script>
+</body>
+</html>

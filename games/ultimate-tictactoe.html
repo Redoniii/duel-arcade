@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultimate Tic-Tac-Toe — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .big{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(94vw,560px);aspect-ratio:1;margin:0 auto;background:var(--line);padding:10px;border-radius:18px}
+  .small{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);padding:5px;border-radius:10px;transition:box-shadow .2s,opacity .2s}
+  .small.live{box-shadow:0 0 0 3px var(--turn),0 0 22px -4px var(--turn)}
+  .small.dim{opacity:.5}
+  .cell{border:0;background:var(--panel);border-radius:6px;font-family:inherit;font-weight:900;font-size:clamp(14px,4.2vw,28px);line-height:1;color:var(--ink);cursor:pointer;display:grid;place-items:center;padding:0;transition:background .15s}
+  .cell:disabled{cursor:default}
+  .cell:not(:disabled):hover{background:var(--panel2)}
+  .cell.X{color:var(--p1)}.cell.O{color:var(--p2)}
+  .cell.last{outline:2px solid currentColor;outline-offset:-2px}
+  .won{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:clamp(60px,17vw,140px);border-radius:10px;background:rgba(13,14,25,.84);animation:pop .25s ease-out}
+  .won.X{color:var(--p1)}.won.O{color:var(--p2)}.won.D{color:var(--muted);font-size:clamp(28px,8vw,60px)}
+  .msg{text-align:center;color:var(--muted);min-height:22px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Ultimate Tic-Tac-Toe</h1><button class="btn" id="restart">Restart</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="pX">✕ Player 1 · <b id="sX">0</b></span><span class="pill p2" id="pO">◯ <span class="n2">Player 2</span> · <b id="sO">0</b></span></div>
+  <div class="msg" id="msg"></div>
+  <div class="big" id="big"></div>
+  <p class="help">Win three small boards in a row to win.<br>The cell you pick sends your opponent to the matching board. If that board is already decided, they may play anywhere.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const big=document.getElementById('big'),msg=document.getElementById('msg');
+const score={X:0,O:0};
+let cells,small,forced,turn,over,last,starter='X',botT=0;
+
+function winner(a){for(const[x,y,z]of LINES){const v=a[x];if(v&&v!=='D'&&v===a[y]&&v===a[z])return v}return null}
+
+for(let b=0;b<9;b++){
+  const s=document.createElement('div');s.className='small';
+  for(let c=0;c<9;c++){const btn=document.createElement('button');btn.className='cell';btn.dataset.b=b;btn.dataset.c=c;btn.setAttribute('aria-label',`Board ${b+1}, cell ${c+1}`);s.appendChild(btn)}
+  big.appendChild(s);
+}
+big.addEventListener('click',e=>{if(botTurn())return;const t=e.target.closest('.cell');if(t)play(+t.dataset.b,+t.dataset.c)});
+
+function reset(){
+  cells=Array(81).fill(null);small=Array(9).fill(null);forced=-1;over=false;last=-1;
+  starter=starter==='X'?'O':'X';turn=starter; // alternate who starts
+  document.getElementById('ov').classList.remove('show');render();
+}
+function legal(b,c){return!over&&!small[b]&&!cells[b*9+c]&&(forced===-1||forced===b)}
+function play(b,c){
+  if(!legal(b,c))return;
+  cells[b*9+c]=turn;last=b*9+c;
+  const sub=cells.slice(b*9,b*9+9),w=winner(sub);
+  if(w)small[b]=w;else if(sub.every(Boolean))small[b]='D';
+  forced=small[c]?-1:c;
+  const W=winner(small);
+  if(W){over=true;score[W]++;render();end(`${Mode.name(W==='X'?1:2)} wins!`,'Three boards in a row.',W);return}
+  if(small.every(Boolean)){over=true;render();end('Draw','Every board is decided and nobody got three.',null);return}
+  turn=turn==='X'?'O':'X';render();
+}
+function render(){
+  document.body.style.setProperty('--turn',turn==='X'?'var(--p1)':'var(--p2)');
+  [...big.children].forEach((s,b)=>{
+    const live=!over&&!small[b]&&(forced===-1||forced===b);
+    s.classList.toggle('live',live);s.classList.toggle('dim',!live&&!small[b]&&!over);
+    s.querySelector('.won')?.remove();
+    [...s.children].forEach((btn,c)=>{const v=cells[b*9+c];btn.textContent=v==='X'?'✕':v==='O'?'◯':'';btn.className='cell'+(v?' '+v:'')+(b*9+c===last?' last':'');btn.disabled=!legal(b,c)||botTurn()});
+    if(small[b]){const d=document.createElement('div');d.className='won '+small[b];d.textContent=small[b]==='X'?'✕':small[b]==='O'?'◯':'draw';s.appendChild(d)}
+  });
+  document.getElementById('sX').textContent=score.X;document.getElementById('sO').textContent=score.O;
+  document.getElementById('pX').classList.toggle('active',!over&&turn==='X');
+  document.getElementById('pO').classList.toggle('active',!over&&turn==='O');
+    if(botTurn()&&!botT){botT=setTimeout(()=>{botT=0;if(botTurn())botMove()},650)}
+  msg.textContent=over?'':botTurn()?'Bot is thinking…':`${Mode.name(turn==='X'?1:2)} — ${forced===-1?'play on any open board':'play in the glowing board'}`;
+}
+function end(t,s,w){
+  const ov=document.getElementById('ov');document.getElementById('ovT').textContent=t;document.getElementById('ovS').textContent=s;
+  document.getElementById('ovT').style.color=w==='X'?'var(--p1)':w==='O'?'var(--p2)':'var(--ink)';
+  setTimeout(()=>ov.classList.add('show'),500);
+}
+document.getElementById('restart').onclick=reset;document.getElementById('again').onclick=reset;
+function botTurn(){return Mode.bot&&turn==='O'&&!over}
+function subWin(cs,b,i,p){const s=cs.slice(b*9,b*9+9);s[i]=p;return winner(s)===p}
+function botMove(){
+  const me='O',op='X',moves=[];
+  for(let b=0;b<9;b++)for(let c=0;c<9;c++)if(legal(b,c))moves.push([b,c]);
+  if(!moves.length)return;
+  let pick=moves[Math.random()*moves.length|0];
+  if(Mode.level==='hard'||Math.random()<.45){let best=-1e9;
+    for(const[b,c]of moves){
+      const cs=cells.slice(),sm=small.slice();cs[b*9+c]=me;let s=Math.random()*2;
+      const sub=cs.slice(b*9,b*9+9);
+      if(winner(sub)===me){sm[b]=me;s+=50+(b===4?10:b%2===0?5:0)}else if(sub.every(Boolean))sm[b]='D';
+      if(winner(sm)===me)s+=10000;
+      if(subWin(cells,b,c,op))s+=30;
+      if(c===4)s+=3;else if(c%2===0)s+=1;
+      const nb=sm[c]?-1:c,boards=nb===-1?[0,1,2,3,4,5,6,7,8].filter(k=>!sm[k]):[nb];let threat=0;
+      for(const k of boards)for(let i=0;i<9;i++)if(!cs[k*9+i]&&subWin(cs,k,i,op)){const s2=sm.slice();s2[k]=op;threat=Math.max(threat,winner(s2)===op?5000:40)}
+      s-=threat;if(nb===-1)s-=20;
+      if(s>best){best=s;pick=[b,c]}
+    }}
+  play(pick[0],pick[1]);
+}
+reset();Mode.init({onStart:reset});
+</script>
+</body>
+</html>

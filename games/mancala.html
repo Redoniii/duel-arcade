@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mancala — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .mboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,6fr) minmax(0,1fr);gap:10px;width:min(96vw,900px);margin:0 auto;padding:14px;background:linear-gradient(180deg,#5a3a24,#3e2616);border-radius:28px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.4)}
+  .rows{display:grid;grid-template-rows:1fr 1fr;gap:10px}
+  .row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  .pit,.store{position:relative;border:0;padding:0;border-radius:50%;background:radial-gradient(circle at 50% 40%,#24150c,#2f1d10 70%);box-shadow:inset 0 6px 10px rgba(0,0,0,.6);aspect-ratio:1;font:inherit;color:var(--ink)}
+  .store{border-radius:999px;aspect-ratio:auto}
+  .pit{cursor:default}
+  .pit.can{cursor:pointer;box-shadow:inset 0 6px 10px rgba(0,0,0,.6),0 0 0 3px var(--turn)}
+  .pit.can:hover{filter:brightness(1.35)}
+  .pit.hot,.store.hot{box-shadow:inset 0 6px 10px rgba(0,0,0,.6),0 0 0 3px #fff}
+  .seeds{position:absolute;inset:14%}
+  .seeds i{position:absolute;width:22%;aspect-ratio:1;border-radius:50%;box-shadow:inset 0 -2px 0 rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.35)}
+  .store .seeds i{width:30%}
+  .n{position:absolute;left:50%;bottom:-2px;transform:translate(-50%,50%);background:var(--panel);border-radius:999px;padding:1px 8px;font-weight:800;font-size:13px;z-index:2}
+  .top .n{bottom:auto;top:-2px;transform:translate(-50%,-50%)}
+  .store .n{font-size:18px;bottom:8px;transform:translateX(-50%)}
+  .s1 .n{color:var(--p1)}.s2 .n{color:var(--p2)}
+  .s1{box-shadow:inset 0 6px 10px rgba(0,0,0,.6),0 0 0 2px var(--p1)}.s2{box-shadow:inset 0 6px 10px rgba(0,0,0,.6),0 0 0 2px var(--p2)}
+  .msg{text-align:center;color:var(--muted);min-height:24px;margin-bottom:12px;font-weight:700}
+  .side{text-align:center;font-weight:800;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Mancala</h1><button class="btn" id="restart">Restart</button></div>
+<div class="wrap">
+  <div class="status"><span class="pill p1" id="p1">Player 1 · <b id="w1">0</b> wins</span><span class="pill p2" id="p2"><span class="n2">Player 2</span> · <b id="w2">0</b> wins</span></div>
+  <div class="msg" id="msg"></div>
+  <div class="side p2t"><span class="n2">Player 2</span> ← sows this way</div>
+  <div class="mboard">
+    <div class="store s2" id="st13"></div>
+    <div class="rows"><div class="row top" id="top"></div><div class="row" id="bot"></div></div>
+    <div class="store s1" id="st6"></div>
+  </div>
+  <div class="side p1t">Player 1 sows this way →</div>
+  <p class="help">Pick a pit on your side; its seeds are sown one by one anticlockwise (skipping your rival's store).<br>Last seed in your store = <b>go again</b>. Last seed in an empty pit on your side = <b>capture</b> it plus the seeds opposite.<br>When one side runs dry, each player banks what's left on their side. Most seeds wins.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const COLORS=['#f5c542','#7be08a','#f08a5d','#c99bff','#eef0ff','#5ad1c8'];
+const msg=document.getElementById('msg'),wins={1:0,2:0};
+let b,turn,busy,over,starter=1,hot=-1,botT=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pits=[];
+function mkPit(i,parent){const e=document.createElement('button');e.className='pit';e.dataset.i=i;e.innerHTML='<div class="seeds"></div><span class="n"></span>';parent.appendChild(e);pits[i]=e}
+for(let i=12;i>=7;i--)mkPit(i,document.getElementById('top'));
+for(let i=0;i<=5;i++)mkPit(i,document.getElementById('bot'));
+[6,13].forEach(i=>{const e=document.getElementById('st'+i);e.innerHTML='<div class="seeds"></div><span class="n"></span>';pits[i]=e});
+const mine=(i,p=turn)=>p===1?i>=0&&i<=5:i>=7&&i<=12;
+const sideSum=p=>(p===1?[0,1,2,3,4,5]:[7,8,9,10,11,12]).reduce((s,i)=>s+b[i],0);
+function rnd(seed){const x=Math.sin(seed*999)*10000;return x-Math.floor(x)}
+function render(){
+  document.body.style.setProperty('--turn',`var(--p${turn})`);
+  pits.forEach((e,i)=>{
+    const sd=e.querySelector('.seeds'),n=b[i],show=Math.min(n,i===6||i===13?30:14);
+    if(sd.childElementCount!==show){sd.innerHTML='';const st=i===6||i===13;for(let k=0;k<show;k++){const d=document.createElement('i');
+      if(st){d.style.left=(5+rnd(i*50+k)*60)+'%';d.style.top=(4+rnd(i*70+k)*72)+'%'}
+      else{const a=rnd(i*50+k)*6.283,rr=Math.sqrt(rnd(i*70+k))*.36;d.style.left=(50+Math.cos(a)*rr*100-11)+'%';d.style.top=(50+Math.sin(a)*rr*100-11)+'%'}
+      d.style.background=COLORS[(k+i)%COLORS.length];sd.appendChild(d)}}
+    e.querySelector('.n').textContent=n;
+    e.classList.toggle('can',!busy&&!over&&mine(i)&&n>0);e.classList.toggle('hot',i===hot);
+  });
+  document.getElementById('w1').textContent=wins[1];document.getElementById('w2').textContent=wins[2];
+  document.getElementById('p1').classList.toggle('active',!over&&turn===1);document.getElementById('p2').classList.toggle('active',!over&&turn===2);
+  if(botTurn()&&!botT){botT=setTimeout(()=>{botT=0;if(botTurn())botMove()},700)}
+}
+function reset(){b=Array(14).fill(4);b[6]=b[13]=0;starter=3-starter;turn=starter;busy=false;over=false;hot=-1;msg.textContent=`${Mode.name(turn)} starts`;document.getElementById('ov').classList.remove('show');render()}
+async function play(i){
+  if(busy||over||!mine(i)||!b[i])return;busy=true;msg.textContent='';
+  const p=turn,store=p===1?6:13,skip=p===1?13:6;let n=b[i],k=i;b[i]=0;hot=i;render();
+  while(n>0){await sleep(150);k=(k+1)%14;if(k===skip)continue;b[k]++;n--;hot=k;render()}
+  await sleep(200);hot=-1;
+  let note='';
+  if(k!==store&&mine(k,p)&&b[k]===1&&b[12-k]>0){const g=b[12-k]+1;b[store]+=g;b[k]=0;b[12-k]=0;note=`Capture! ${Mode.name(p)} banks ${g} seeds.`}
+  if(sideSum(1)===0||sideSum(2)===0){
+    for(let j=0;j<=5;j++){b[6]+=b[j];b[j]=0}for(let j=7;j<=12;j++){b[13]+=b[j];b[j]=0}
+    over=true;busy=false;render();const w=b[6]===b[13]?0:b[6]>b[13]?1:2;if(w)wins[w]++;render();
+    msg.textContent='A side ran dry — remaining seeds are banked.';
+    document.getElementById('ovT').textContent=w?`${Mode.name(w)} wins!`:'Draw!';document.getElementById('ovT').style.color=w?`var(--p${w})`:'var(--ink)';
+    document.getElementById('ovS').textContent=`${b[6]} – ${b[13]}`;setTimeout(()=>document.getElementById('ov').classList.add('show'),800);return;
+  }
+  if(k===store)note=`Last seed in the store — ${Mode.name(p)} goes again!`;else turn=3-p;
+  msg.textContent=note||(botTurn()?'Bot is thinking…':`${Mode.name(turn)}'s turn`);busy=false;render();
+}
+document.querySelector('.mboard').addEventListener('click',e=>{if(Mode.bot&&turn===2)return;const t=e.target.closest('.pit');if(t)play(+t.dataset.i)});
+document.getElementById('restart').onclick=reset;document.getElementById('again').onclick=reset;
+function botTurn(){return Mode.bot&&turn===2&&!over&&!busy}
+function msim(B,i,p){B=B.slice();let n=B[i],k=i;B[i]=0;const store=p===1?6:13,skip=p===1?13:6;
+  while(n>0){k=(k+1)%14;if(k===skip)continue;B[k]++;n--}
+  if(k!==store&&mine(k,p)&&B[k]===1&&B[12-k]>0){B[store]+=B[12-k]+1;B[k]=0;B[12-k]=0}
+  let s1=0,s2=0;for(let j=0;j<=5;j++)s1+=B[j];for(let j=7;j<=12;j++)s2+=B[j];
+  if(!s1||!s2){for(let j=0;j<=5;j++){B[6]+=B[j];B[j]=0}for(let j=7;j<=12;j++){B[13]+=B[j];B[j]=0}return{B,extra:false,end:true}}
+  return{B,extra:k===store,end:false}}
+const dif=(B,p)=>p===2?B[13]-B[6]:B[6]-B[13];
+function msearch(B,d,p,a,bb){if(d===0)return dif(B,p);
+  const ms=[];for(let i=p===1?0:7,e=i+5;i<=e;i++)if(B[i])ms.push(i);if(!ms.length)return dif(B,p);
+  let best=-Infinity;for(const i of ms){const r=msim(B,i,p);
+    const v=r.end?dif(r.B,p)*10:r.extra?msearch(r.B,d-1,p,a,bb):-msearch(r.B,d-1,3-p,-bb,-a);
+    if(v>best)best=v;if(v>a)a=v;if(a>=bb)break}return best}
+function botMove(){
+  const ms=[];for(let i=7;i<=12;i++)if(b[i])ms.push(i);if(!ms.length)return;const hard=Mode.level==='hard',D=hard?7:2;
+  if(!hard&&Math.random()<.35)return play(ms[Math.random()*ms.length|0]);
+  let best=-Infinity,pick=ms[0];
+  for(const i of ms){const r=msim(b,i,2);const v=(r.end?dif(r.B,2)*10:r.extra?msearch(r.B,D,2,-Infinity,Infinity):-msearch(r.B,D,1,-Infinity,Infinity))+Math.random()*.1;if(v>best){best=v;pick=i}}
+  play(pick);
+}
+reset();Mode.init({onStart:reset});
+}
+</script>
+</body>
+</html>

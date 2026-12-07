@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Quick Draw — Duel Arcade</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  .arena{position:relative;display:grid;grid-template-columns:1fr 1fr;width:min(96vw,1000px);height:min(62vh,520px);margin:0 auto;border-radius:20px;overflow:hidden;border:1px solid var(--line);user-select:none;-webkit-user-select:none;touch-action:none}
+  .half{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:22px;cursor:pointer;transition:background .15s}
+  .half.p1{background:linear-gradient(160deg,#2a1020,#170d18)}.half.p2{background:linear-gradient(200deg,#0c2230,#0c1420)}
+  .half .key{font-weight:900;font-size:clamp(18px,3vw,26px);opacity:.85}
+  .half.p1 .key{color:var(--p1)}.half.p2 .key{color:var(--p2)}
+  .half .wins{display:flex;gap:6px;margin-top:10px}
+  .half .wins i{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;opacity:.6}
+  .half.p1 .wins{color:var(--p1)}.half.p2 .wins{color:var(--p2)}
+  .half .wins i.on{background:currentColor;opacity:1}
+  .half.flash.p1{background:color-mix(in srgb,var(--p1) 35%,#170d18)}.half.flash.p2{background:color-mix(in srgb,var(--p2) 35%,#0c1420)}
+  .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:20px}
+  #word{font-weight:900;font-size:clamp(48px,12vw,130px);letter-spacing:.02em;line-height:1}
+  #sub{color:var(--muted);font-weight:700;margin-top:10px;min-height:24px;font-size:18px}
+  #go{pointer-events:auto;margin-top:18px}
+  .arena.go{animation:shake .25s}
+  @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+</head>
+<body>
+<div class="top"><a class="back" href="../index.html">← Arcade</a><h1>Quick Draw</h1><button class="btn" id="restart">New match</button></div>
+<div class="wrap">
+  <div class="arena" id="arena">
+    <div class="half p1" data-p="0"><div class="key">Player 1 · <kbd>A</kbd> or tap<span class="k1" hidden> (or L)</span></div><div class="wins" id="w0"></div></div>
+    <div class="half p2" data-p="1"><div class="key"><span class="n2">Player 2</span><span class="k2"> · <kbd>L</kbd> or tap</span></div><div class="wins" id="w1"></div></div>
+    <div class="center"><div id="word">Ready?</div><div id="sub">Hit your key the instant you see DRAW!</div><button class="btn primary" id="go">Start round</button></div>
+  </div>
+  <p class="help">Wait for <b>DRAW!</b> — then hit your key (or tap your side) faster than your rival.<br>Jump the gun — including on the fake-outs — and the round goes to the other player. First to 5.</p>
+</div>
+<div class="overlay" id="ov"><div class="modal"><h2 id="ovT"></h2><p id="ovS"></p><button class="btn primary" id="again">Play again</button></div></div>
+<script src="../js/mode.js"></script>
+<script>
+{
+const COL=['#ff5d73','#3ad1ff'],TARGET=5,DECOYS=['DRAG!','DRAT!','DROP!','DRAWL!','DREAM!'];
+const word=document.getElementById('word'),sub=document.getElementById('sub'),goBtn=document.getElementById('go'),arena=document.getElementById('arena');
+let state,wins,timers=[],goAt=0,best=[Infinity,Infinity];
+function clear(){timers.forEach(clearTimeout);timers=[]}
+function newMatch(){clear();wins=[0,0];best=[Infinity,Infinity];state='idle';paintWins();show('Ready?','Hit your key the instant you see DRAW!','#eef0ff');goBtn.style.display='';goBtn.textContent='Start round';document.getElementById('ov').classList.remove('show')}
+function show(w,s,c){word.textContent=w;sub.textContent=s;word.style.color=c}
+function paintWins(){[0,1].forEach(p=>{const el=document.getElementById('w'+p);el.innerHTML='';for(let i=0;i<TARGET;i++){const d=document.createElement('i');if(i<wins[p])d.className='on';el.appendChild(d)}})}
+function startRound(){
+  if(state==='waiting'||state==='go')return;if(state==='matchover'){newMatch();return}
+  clear();state='waiting';goBtn.style.display='none';show('Steady…','','#8a90b8');
+  const delay=1600+Math.random()*3800;
+  if(Math.random()<.5){const dAt=600+Math.random()*(delay-1100);
+    timers.push(setTimeout(()=>{if(state!=='waiting')return;show(DECOYS[Math.random()*DECOYS.length|0],'','#f5c542');botDecoy()},dAt));
+    timers.push(setTimeout(()=>{if(state==='waiting')show('Steady…','','#8a90b8')},dAt+450))}
+  timers.push(setTimeout(()=>{if(state!=='waiting')return;state='go';goAt=performance.now();botReact();show('DRAW!','','#ffffff');arena.classList.remove('go');void arena.offsetWidth;arena.classList.add('go')},delay));
+}
+function press(p){
+  if(state==='idle'||state==='result'){return}
+  if(state==='waiting'){clear();award(1-p,`${Mode.name(p+1)} jumped the gun!`,null);return}
+  if(state==='go'){const ms=Math.round(performance.now()-goAt);best[p]=Math.min(best[p],ms);award(p,`${ms} ms`,p)}
+}
+function award(w,why,flashP){
+  state='result';wins[w]++;paintWins();
+  const h=arena.querySelector(`.half[data-p="${w}"]`);h.classList.add('flash');setTimeout(()=>h.classList.remove('flash'),350);
+  if(wins[w]>=TARGET){state='matchover';show(`${Mode.name(w+1)} wins!`,why,COL[w]);goBtn.style.display='none';
+    document.getElementById('ovT').textContent=`${Mode.name(w+1)} is the fastest!`;document.getElementById('ovT').style.color=COL[w];
+    const b=best[w]<Infinity?` · best reaction ${best[w]} ms`:'';document.getElementById('ovS').textContent=`${wins[0]} – ${wins[1]}${b}`;
+    setTimeout(()=>document.getElementById('ov').classList.add('show'),900);return}
+  show(`${Mode.name(w+1)}!`,why,COL[w]);goBtn.textContent='Next round';
+  setTimeout(()=>{if(state==='result')goBtn.style.display=''},500);
+}
+addEventListener('keydown',e=>{if(e.repeat)return;const k=e.key.toLowerCase();
+  if(k==='a'||(Mode.bot&&k==='l'))press(0);else if(k==='l')press(1);else if(k===' '||k==='enter'){e.preventDefault();if(state==='idle'||state==='result')startRound()}});
+arena.querySelectorAll('.half').forEach(h=>h.addEventListener('pointerdown',e=>{e.preventDefault();press(Mode.bot?0:+h.dataset.p)}));
+goBtn.onclick=startRound;
+document.getElementById('restart').onclick=newMatch;document.getElementById('again').onclick=newMatch;
+function botReact(){if(!Mode.bot)return;const rt=Mode.level==='hard'?205+Math.random()*120:300+Math.random()*230;timers.push(setTimeout(()=>{if(state==='go')press(1)},rt))}
+function botDecoy(){if(Mode.bot&&Math.random()<(Mode.level==='hard'?.04:.12))timers.push(setTimeout(()=>{if(state==='waiting')press(1)},230+Math.random()*150))}
+newMatch();
+Mode.init({onStart:()=>{document.querySelector('.k2').style.display=Mode.bot?'none':'';document.querySelector('.k1').hidden=!Mode.bot;newMatch()}});
+}
+</script>
+</body>
+</html>
